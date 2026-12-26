@@ -1,5 +1,11 @@
 package dev.leo.sableplayerragdoll.block.entity;
 
+import com.mojang.serialization.Codec;
+import dev.leo.sableplayerragdoll.physics.RagdollSkinProfiles;
+import com.mojang.serialization.MapCodec;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.core.UUIDUtil;
 import dev.leo.sableplayerragdoll.physics.RagdollBlockIdentity;
 import dev.leo.sableplayerragdoll.physics.RagdollBlockOwnership;
 import dev.leo.sableplayerragdoll.physics.RagdollOwnedBlock;
@@ -32,7 +38,7 @@ import java.util.Map;
 import java.util.UUID;
 import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -52,7 +58,8 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
 public final class RagdollPartBlockEntity extends BlockEntity implements BlockEntitySubLevelActor, RagdollOwnedBlock {
-    private final RagdollBlockIdentity ragdollIdentity = new RagdollBlockIdentity();
+    private static final MapCodec<CompoundTag> TAG_CODEC = MapCodec.assumeMapUnsafe(CompoundTag.CODEC);
+   private final RagdollBlockIdentity ragdollIdentity = new RagdollBlockIdentity();
 
     @Override
     public RagdollBlockIdentity ragdollIdentity() { return ragdollIdentity; }
@@ -104,9 +111,9 @@ public final class RagdollPartBlockEntity extends BlockEntity implements BlockEn
 
    public void configure(BodyPart bodyPart, GameProfile profile) {
       this.bodyPart = bodyPart;
-      this.skinUuid = profile.getId();
-      this.skinName = profile.getName() == null || profile.getName().isBlank() ? "Player" : profile.getName();
-      Property textures = profile.getProperties().get("textures").stream().findFirst().orElse(null);
+      this.skinUuid = profile.id();
+      this.skinName = profile.name() == null || profile.name().isBlank() ? "Player" : profile.name();
+      Property textures = profile.properties().get("textures").stream().findFirst().orElse(null);
       this.skinTextures = textures == null ? "" : textures.value();
       this.skinTexturesSignature = textures == null || textures.signature() == null ? "" : textures.signature();
       this.setChanged();
@@ -232,13 +239,9 @@ public final class RagdollPartBlockEntity extends BlockEntity implements BlockEn
    }
 
    public GameProfile skinProfile() {
-      GameProfile profile = new GameProfile(this.skinUuid != null ? this.skinUuid : UUID.nameUUIDFromBytes(this.skinName.getBytes()), this.skinName);
-      if (!this.skinTextures.isBlank()) {
-         profile.getProperties()
-            .put("textures", this.skinTexturesSignature.isBlank() ? new Property("textures", this.skinTextures) : new Property("textures", this.skinTextures, this.skinTexturesSignature));
-      }
-
-      return profile;
+      Property textures = this.skinTextures.isBlank() ? null
+         : this.skinTexturesSignature.isBlank() ? new Property("textures", this.skinTextures) : new Property("textures", this.skinTextures, this.skinTexturesSignature);
+      return RagdollSkinProfiles.create(this.skinUuid != null ? this.skinUuid : UUID.nameUUIDFromBytes(this.skinName.getBytes()), this.skinName, textures);
    }
 
    public void setItemForSlot(EquipmentSlot slot, ItemStack stack) {
@@ -353,12 +356,13 @@ public final class RagdollPartBlockEntity extends BlockEntity implements BlockEn
    }
 
    @Override
-   protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-      super.saveAdditional(tag, registries);
+   protected void saveAdditional(ValueOutput output) {
+      super.saveAdditional(output);
+        CompoundTag tag = new CompoundTag();
         ragdollIdentity.save(tag);
       tag.putString("BodyPart", this.bodyPart.name());
       if (this.skinUuid != null) {
-         tag.putUUID("SkinUuid", this.skinUuid);
+         tag.store("SkinUuid", UUIDUtil.CODEC, this.skinUuid);
       }
 
       tag.putFloat("MaxHealth", this.maxHealth);
@@ -366,42 +370,45 @@ public final class RagdollPartBlockEntity extends BlockEntity implements BlockEn
       tag.putString("SkinName", this.skinName);
       tag.putString("SkinTextures", this.skinTextures);
       tag.putString("SkinTexturesSignature", this.skinTexturesSignature);
-      saveItem(tag, registries, "MainHandItem", this.mainHandItem);
-      saveItem(tag, registries, "OffHandItem", this.offHandItem);
-      saveItem(tag, registries, "HeadItem", this.headItem);
-      saveItem(tag, registries, "ChestItem", this.chestItem);
-      saveItem(tag, registries, "LegsItem", this.legsItem);
-      saveItem(tag, registries, "FeetItem", this.feetItem);
-      if (!this.curiosItems.isEmpty()) tag.put("CurioItems", saveSlotMap(this.curiosItems, registries));
-      if (!this.curiosCosmeticItems.isEmpty()) tag.put("CurioCosmeticItems", saveSlotMap(this.curiosCosmeticItems, registries));
       if (!this.curiosRenderOptions.isEmpty()) tag.put("CurioRenderOptions", saveBooleanSlotMap(this.curiosRenderOptions));
-      if (!this.accessoriesItems.isEmpty()) tag.put("AccessoriesItems", saveSlotMap(this.accessoriesItems, registries));
-      if (!this.accessoriesCosmeticItems.isEmpty()) tag.put("AccessoriesCosmeticItems", saveSlotMap(this.accessoriesCosmeticItems, registries));
+      if (!this.accessoriesRenderOptions.isEmpty()) tag.put("AccessoriesRenderOptions", saveBooleanSlotMap(this.accessoriesRenderOptions));
+      output.store(TAG_CODEC, tag);
+      saveItem(output, "MainHandItem", this.mainHandItem);
+      saveItem(output, "OffHandItem", this.offHandItem);
+      saveItem(output, "HeadItem", this.headItem);
+      saveItem(output, "ChestItem", this.chestItem);
+      saveItem(output, "LegsItem", this.legsItem);
+      saveItem(output, "FeetItem", this.feetItem);
+      if (!this.curiosItems.isEmpty()) output.store("CurioItems", SLOT_ITEMS_CODEC, this.curiosItems);
+      if (!this.curiosCosmeticItems.isEmpty()) output.store("CurioCosmeticItems", SLOT_ITEMS_CODEC, this.curiosCosmeticItems);
+      if (!this.accessoriesItems.isEmpty()) output.store("AccessoriesItems", SLOT_ITEMS_CODEC, this.accessoriesItems);
+      if (!this.accessoriesCosmeticItems.isEmpty()) output.store("AccessoriesCosmeticItems", SLOT_ITEMS_CODEC, this.accessoriesCosmeticItems);
       if (!this.accessoriesRenderOptions.isEmpty()) tag.put("AccessoriesRenderOptions", saveBooleanSlotMap(this.accessoriesRenderOptions));
    }
 
    @Override
-   protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-      super.loadAdditional(tag, registries);
+   protected void loadAdditional(ValueInput input) {
+      super.loadAdditional(input);
+        CompoundTag tag = input.read(TAG_CODEC).orElseGet(CompoundTag::new);
         ragdollIdentity.load(tag);
-      this.bodyPart = BodyPart.byName(tag.getString("BodyPart"));
-      this.maxHealth = tag.contains("MaxHealth") ? tag.getFloat("MaxHealth") : 20f;
-      this.corpse = tag.getBoolean("Corpse");
-      this.skinUuid = tag.hasUUID("SkinUuid") ? tag.getUUID("SkinUuid") : null;
-      this.skinName = tag.getString("SkinName").isBlank() ? "Player" : tag.getString("SkinName");
-      this.skinTextures = tag.getString("SkinTextures");
-      this.skinTexturesSignature = tag.getString("SkinTexturesSignature");
-      this.mainHandItem = loadItem(tag, registries, "MainHandItem");
-      this.offHandItem = loadItem(tag, registries, "OffHandItem");
-      this.headItem = loadItem(tag, registries, "HeadItem");
-      this.chestItem = loadItem(tag, registries, "ChestItem");
-      this.legsItem = loadItem(tag, registries, "LegsItem");
-      this.feetItem = loadItem(tag, registries, "FeetItem");
-      loadSlotMap(tag, registries, "CurioItems", this.curiosItems);
-      loadSlotMap(tag, registries, "CurioCosmeticItems", this.curiosCosmeticItems);
+      this.bodyPart = BodyPart.byName(tag.getStringOr("BodyPart", ""));
+      this.maxHealth = tag.contains("MaxHealth") ? tag.getFloatOr("MaxHealth", 0.0F) : 20f;
+      this.corpse = tag.getBooleanOr("Corpse", false);
+      this.skinUuid = tag.read("SkinUuid", UUIDUtil.CODEC).isPresent() ? tag.read("SkinUuid", UUIDUtil.CODEC).orElseThrow() : null;
+      this.skinName = tag.getStringOr("SkinName", "").isBlank() ? "Player" : tag.getStringOr("SkinName", "");
+      this.skinTextures = tag.getStringOr("SkinTextures", "");
+      this.skinTexturesSignature = tag.getStringOr("SkinTexturesSignature", "");
+      this.mainHandItem = loadItem(input, "MainHandItem");
+      this.offHandItem = loadItem(input, "OffHandItem");
+      this.headItem = loadItem(input, "HeadItem");
+      this.chestItem = loadItem(input, "ChestItem");
+      this.legsItem = loadItem(input, "LegsItem");
+      this.feetItem = loadItem(input, "FeetItem");
+      loadSlotMap(input, "CurioItems", this.curiosItems);
+      loadSlotMap(input, "CurioCosmeticItems", this.curiosCosmeticItems);
       loadBooleanSlotMap(tag, "CurioRenderOptions", this.curiosRenderOptions);
-      loadSlotMap(tag, registries, "AccessoriesItems", this.accessoriesItems);
-      loadSlotMap(tag, registries, "AccessoriesCosmeticItems", this.accessoriesCosmeticItems);
+      loadSlotMap(input, "AccessoriesItems", this.accessoriesItems);
+      loadSlotMap(input, "AccessoriesCosmeticItems", this.accessoriesCosmeticItems);
       loadBooleanSlotMap(tag, "AccessoriesRenderOptions", this.accessoriesRenderOptions);
    }
 
@@ -411,60 +418,25 @@ public final class RagdollPartBlockEntity extends BlockEntity implements BlockEn
    }
 
    @Override
-   public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+   public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
       return this.saveCustomOnly(registries);
    }
 
-   private static void saveItem(CompoundTag tag, HolderLookup.Provider registries, String key, ItemStack stack) {
+   private static final Codec<Map<String, List<ItemStack>>> SLOT_ITEMS_CODEC = Codec.unboundedMap(Codec.STRING, ItemStack.OPTIONAL_CODEC.listOf());
+
+   private static void saveItem(ValueOutput output, String key, ItemStack stack) {
       if (!stack.isEmpty()) {
-         tag.put(key, stack.save(registries));
+         output.store(key, ItemStack.CODEC, stack);
       }
    }
 
-   private static ItemStack loadItem(CompoundTag tag, HolderLookup.Provider registries, String key) {
-      return tag.contains(key) ? ItemStack.parse(registries, tag.getCompound(key)).orElse(ItemStack.EMPTY) : ItemStack.EMPTY;
+   private static ItemStack loadItem(ValueInput input, String key) {
+      return input.read(key, ItemStack.CODEC).orElse(ItemStack.EMPTY);
    }
 
-   private static ListTag saveSlotMap(Map<String, List<ItemStack>> slotMap, HolderLookup.Provider registries) {
-      ListTag list = new ListTag();
-      slotMap.forEach((slotId, stacks) -> {
-         CompoundTag slotTag = new CompoundTag();
-         slotTag.putString("SlotId", slotId);
-         ListTag itemList = new ListTag();
-         for (ItemStack stack : stacks) {
-            CompoundTag itemTag = new CompoundTag();
-            if (!stack.isEmpty()) itemTag.put("Item", stack.save(registries));
-            itemList.add(itemTag);
-         }
-         slotTag.put("Stacks", itemList);
-         list.add(slotTag);
-      });
-      return list;
-   }
-
-   private static void loadSlotMap(CompoundTag tag, HolderLookup.Provider registries, String key, Map<String, List<ItemStack>> out) {
-      out.clear();
-      if (!tag.contains(key, Tag.TAG_LIST)) return;
-      ListTag list = tag.getList(key, Tag.TAG_COMPOUND);
-      for (int i = 0; i < list.size(); i++) {
-         CompoundTag slotTag = list.getCompound(i);
-         String slotId = slotTag.getString("SlotId");
-         ListTag itemList = slotTag.getList("Stacks", Tag.TAG_COMPOUND);
-         List<ItemStack> stacks = new ArrayList<>(itemList.size());
-         boolean hasItem = false;
-         for (int j = 0; j < itemList.size(); j++) {
-            CompoundTag itemTag = itemList.getCompound(j);
-            Tag itemNbt = itemTag.get("Item");
-            if (itemNbt != null) {
-               ItemStack stack = ItemStack.parse(registries, itemNbt).orElse(ItemStack.EMPTY);
-               stacks.add(stack);
-               if (!stack.isEmpty()) hasItem = true;
-            } else {
-               stacks.add(ItemStack.EMPTY);
-            }
-         }
-         if (hasItem) out.put(slotId, stacks);
-      }
+   private static void loadSlotMap(ValueInput input, String key, Map<String, List<ItemStack>> target) {
+      target.clear();
+      input.read(key, SLOT_ITEMS_CODEC).ifPresent(slots -> slots.forEach((slot, stacks) -> target.put(slot, new ArrayList<>(stacks))));
    }
 
    private static ListTag saveBooleanSlotMap(Map<String, List<Boolean>> slotMap) {
@@ -486,15 +458,15 @@ public final class RagdollPartBlockEntity extends BlockEntity implements BlockEn
 
    private static void loadBooleanSlotMap(CompoundTag tag, String key, Map<String, List<Boolean>> out) {
       out.clear();
-      if (!tag.contains(key, Tag.TAG_LIST)) return;
-      ListTag list = tag.getList(key, Tag.TAG_COMPOUND);
+      if (!tag.contains(key)) return;
+      ListTag list = tag.getListOrEmpty(key);
       for (int i = 0; i < list.size(); i++) {
-         CompoundTag slotTag = list.getCompound(i);
-         String slotId = slotTag.getString("SlotId");
-         ListTag optionList = slotTag.getList("Options", Tag.TAG_COMPOUND);
+         CompoundTag slotTag = list.getCompoundOrEmpty(i);
+         String slotId = slotTag.getStringOr("SlotId", "");
+         ListTag optionList = slotTag.getListOrEmpty("Options");
          List<Boolean> options = new ArrayList<>(optionList.size());
          for (int j = 0; j < optionList.size(); j++) {
-            options.add(optionList.getCompound(j).getBoolean("Render"));
+            options.add(optionList.getCompoundOrEmpty(j).getBooleanOr("Render", false));
          }
          if (!slotId.isBlank()) out.put(slotId, List.copyOf(options));
       }

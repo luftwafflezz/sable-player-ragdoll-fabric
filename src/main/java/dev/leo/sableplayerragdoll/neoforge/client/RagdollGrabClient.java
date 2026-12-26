@@ -1,5 +1,7 @@
 package dev.leo.sableplayerragdoll.neoforge.client;
 
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
+import net.minecraft.world.item.component.SwingAnimation;
 import dev.leo.sableplayerragdoll.RagdollCollisionRules;
 import dev.leo.sableplayerragdoll.config.RagdollSettings;
 import dev.leo.sableplayerragdoll.block.entity.RagdollPartBlockEntity;
@@ -17,7 +19,6 @@ import net.minecraft.world.phys.HitResult;
 import net.neoforged.neoforge.client.event.ClientTickEvent.Post;
 import net.neoforged.neoforge.client.event.InputEvent;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class RagdollGrabClient {
    private static final int COLLISION_GRACE_TICKS = 20;
@@ -53,10 +54,8 @@ public final class RagdollGrabClient {
 
       if (activePos != null) {
          player.setSprinting(false);
-         if (!minecraft.gameRenderer.getMainCamera().isDetached()) {
-            player.swingTime = 0;
-            player.swinging = true;
-            player.swingingArm = InteractionHand.MAIN_HAND;
+         if (!minecraft.gameRenderer.mainCamera().isDetached()) {
+            player.swingState.start(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, 6);
          }
          return;
       }
@@ -65,8 +64,8 @@ public final class RagdollGrabClient {
       if (partPos == null) return;
 
       activePos = partPos;
-      PacketDistributor.sendToServer(new RagdollGrabPacket(partPos, false), new CustomPacketPayload[0]);
-      player.swing(InteractionHand.MAIN_HAND);
+      ClientPacketDistributor.sendToServer(new RagdollGrabPacket(partPos, false), new CustomPacketPayload[0]);
+      player.swing(InteractionHand.MAIN_HAND, SwingAnimation.DEFAULT, false);
    }
 
    private static void onScroll(InputEvent.MouseScrollingEvent event) {
@@ -75,7 +74,7 @@ public final class RagdollGrabClient {
 
    private static void stopGrab() {
       if (activePos != null) {
-         PacketDistributor.sendToServer(new RagdollGrabPacket(activePos, true), new CustomPacketPayload[0]);
+         ClientPacketDistributor.sendToServer(new RagdollGrabPacket(activePos, true), new CustomPacketPayload[0]);
          activePos = null;
          collisionGraceTicks = COLLISION_GRACE_TICKS;
       }

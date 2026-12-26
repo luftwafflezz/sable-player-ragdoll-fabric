@@ -1,5 +1,10 @@
 package dev.leo.sableplayerragdoll.entity;
 
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.core.UUIDUtil;
 import dev.leo.sableplayerragdoll.physics.RagdollBlockLifetime;
 import dev.leo.sableplayerragdoll.physics.RagdollBlockOwnership;
 import dev.leo.sableplayerragdoll.physics.RagdollSeatingHelper;
@@ -7,7 +12,6 @@ import dev.leo.sableplayerragdoll.physics.RagdollSeatingHelper;
 import dev.leo.sableplayerragdoll.block.RagdollPartBlock;
 import dev.leo.sableplayerragdoll.block.RagdollSeatBlock;
 import java.util.Optional;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.syncher.SynchedEntityData.Builder;
 import net.minecraft.core.BlockPos;
@@ -100,7 +104,7 @@ public final class RagdollSeatEntity extends Entity implements IEntityWithComple
 
    public void tick() {
       super.tick();
-      if (!this.level().isClientSide) {
+      if (!this.level().isClientSide()) {
          this.plotAnchor.ifPresent(anchor -> {
             if (this.position().distanceToSqr(anchor) > 1.0E-6) {
                this.setPos(anchor.x, anchor.y, anchor.z);
@@ -108,8 +112,8 @@ public final class RagdollSeatEntity extends Entity implements IEntityWithComple
          });
 
          if (this.tickCount > 40 && this.level() instanceof net.minecraft.server.level.ServerLevel serverLevel
-               && getPersistentData().hasUUID(RagdollBlockLifetime.SOURCE_SESSION)) {
-            var owner = getPersistentData().getUUID(RagdollBlockLifetime.SOURCE_SESSION);
+               && getPersistentData().read(RagdollBlockLifetime.SOURCE_SESSION, UUIDUtil.CODEC).isPresent()) {
+            var owner = getPersistentData().read(RagdollBlockLifetime.SOURCE_SESSION, UUIDUtil.CODEC).orElseThrow();
             var root = ragdollRoot(serverLevel, owner);
             if (root == null) {
                for (var passenger : java.util.List.copyOf(getPassengers())) {
@@ -128,6 +132,11 @@ public final class RagdollSeatEntity extends Entity implements IEntityWithComple
             }
          }
       }
+   }
+
+   @Override
+   public boolean hurtServer(ServerLevel level, DamageSource source, float damage) {
+      return false;
    }
 
    protected boolean canRide(Entity entity) {
@@ -151,17 +160,17 @@ public final class RagdollSeatEntity extends Entity implements IEntityWithComple
    protected void defineSynchedData(Builder builder) {
    }
 
-   protected void readAdditionalSaveData(CompoundTag tag) {
-      hiddenRider = tag.hasUUID("HiddenRider") ? tag.getUUID("HiddenRider") : null;
-      riderWasInvisible = tag.getBoolean("RiderWasInvisible");
-      if (tag.contains(ANCHOR_X_KEY) && tag.contains(ANCHOR_Y_KEY) && tag.contains(ANCHOR_Z_KEY)) {
-         this.plotAnchor = Optional.of(new Vec3(tag.getDouble(ANCHOR_X_KEY), tag.getDouble(ANCHOR_Y_KEY), tag.getDouble(ANCHOR_Z_KEY)));
+   protected void readAdditionalSaveData(ValueInput tag) {
+      hiddenRider = tag.read("HiddenRider", UUIDUtil.CODEC).orElse(null);
+      riderWasInvisible = tag.getBooleanOr("RiderWasInvisible", false);
+      if (!Double.isNaN(tag.getDoubleOr(ANCHOR_X_KEY, Double.NaN))) {
+         this.plotAnchor = Optional.of(new Vec3(tag.getDoubleOr(ANCHOR_X_KEY, 0.0), tag.getDoubleOr(ANCHOR_Y_KEY, 0.0), tag.getDoubleOr(ANCHOR_Z_KEY, 0.0)));
       }
    }
 
-   protected void addAdditionalSaveData(CompoundTag tag) {
+   protected void addAdditionalSaveData(ValueOutput tag) {
       if (hiddenRider != null) {
-         tag.putUUID("HiddenRider", hiddenRider);
+         tag.store("HiddenRider", UUIDUtil.CODEC, hiddenRider);
          tag.putBoolean("RiderWasInvisible", riderWasInvisible);
       }
       this.plotAnchor.ifPresent(anchor -> {

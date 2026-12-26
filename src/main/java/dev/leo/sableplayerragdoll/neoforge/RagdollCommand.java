@@ -1,7 +1,8 @@
 package dev.leo.sableplayerragdoll.neoforge;
 
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
+import net.minecraft.commands.CommandPermissionLevels;
+import net.minecraft.commands.arguments.DoubleArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import dev.leo.sableplayerragdoll.api.DespawnCondition;
@@ -26,16 +27,16 @@ public final class RagdollCommand {
 
    public static LiteralArgumentBuilder<CommandSourceStack> build() {
       return Commands.literal("ragdoll")
-         .requires(source -> source.hasPermission(2))
+         .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
          .then(Commands.argument("targets", EntityArgument.players())
-            .then(Commands.argument("length", IntegerArgumentType.integer(0))
-               .then(Commands.argument("strength", DoubleArgumentType.doubleArg(0.0))
+            .then(Commands.argument("length", IntegerArgument.integer(0))
+               .then(Commands.argument("strength", DoubleArgument.doubleArg(0.0))
                   .then(Commands.argument("pos", Vec3Argument.vec3())
                      .executes(context -> execute(
                         context.getSource(),
                         EntityArgument.getPlayers(context, "targets"),
-                        IntegerArgumentType.getInteger(context, "length"),
-                        DoubleArgumentType.getDouble(context, "strength"),
+                        IntegerArgument.getInteger(context, "length"),
+                        DoubleArgument.getDouble(context, "strength"),
                         Vec3Argument.getVec3(context, "pos")
                      ))
                   )
@@ -44,8 +45,8 @@ public final class RagdollCommand {
                         .executes(context -> execute(
                            context.getSource(),
                            EntityArgument.getPlayers(context, "targets"),
-                           IntegerArgumentType.getInteger(context, "length"),
-                           DoubleArgumentType.getDouble(context, "strength"),
+                           IntegerArgument.getInteger(context, "length"),
+                           DoubleArgument.getDouble(context, "strength"),
                            EntityArgument.getEntity(context, "entity").position()
                         ))
                      )

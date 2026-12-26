@@ -1,7 +1,7 @@
 plugins {
     id 'java-library'
     id 'maven-publish'
-    id 'net.neoforged.moddev' version '2.0.140'
+    id 'net.neoforged.moddev' version '2.0.152'
 }
 
 version = mod_version
@@ -20,10 +20,6 @@ java {
 neoForge {
     version = neoforge_version
 
-    parchment {
-        minecraftVersion = parchment_minecraft
-        mappingsVersion = parchment_version
-    }
 
     runs {
         configureEach {
@@ -40,6 +36,9 @@ neoForge {
         server {
             type = 'server'
         }
+        gameTestServer {
+            type = 'gameTestServer'
+        }
     }
 
     mods {
@@ -50,83 +49,35 @@ neoForge {
 }
 
 repositories {
-    mavenLocal()
     mavenCentral()
-
-    maven { url = 'https://maven.ryanhcode.dev/releases' }
-
-    maven {
-        url = 'https://maven.ryanhcode.dev/private'
-        authentication { basic(BasicAuthentication) }
-        credentials {
-            username = System.getenv('local_maven_user') ?: project.findProperty('ryanhcodeMavenUser') ?: ''
-            password = System.getenv('local_maven_token') ?: project.findProperty('ryanhcodeMavenToken') ?: ''
-        }
-    }
-
-    exclusiveContent {
-        forRepository {
-            maven {
-                name = 'ParchmentMC'
-                url = 'https://maven.parchmentmc.org/'
-            }
-        }
-        filter { includeGroup('org.parchmentmc.data') }
-    }
 
     maven {
         name = 'NeoForge'
         url = 'https://maven.neoforged.net/releases'
     }
 
-    maven {
-        name = 'TheIllusiveC4'
-        url = 'https://maven.theillusivec4.top'
-    }
-
-    maven {
-        name = 'WispForest'
-        url = 'https://maven.wispforest.io/releases'
-    }
-
-    maven {
-        name = 'Modrinth'
-        url = 'https://api.modrinth.com/maven'
-    }
-
     exclusiveContent {
         forRepository {
             maven {
-                name = 'Sponge'
-                url = 'https://repo.spongepowered.org/repository/maven-public'
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
             }
         }
-        filter { includeGroupAndSubgroups('org.spongepowered') }
+        filter { includeGroup('maven.modrinth') }
     }
 }
 
 dependencies {
-    compileOnly 'org.spongepowered:mixin:0.8.5'
+    // There is no public Sable release for this Minecraft version. Put the jar of the private port in libs/ to build.
+    implementation files("libs/sable-${sable_version}.jar")
 
-    compileOnly("dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}")
-
-    compileOnly 'io.github.llamalad7:mixinextras-common:0.4.1'
-    annotationProcessor 'io.github.llamalad7:mixinextras-common:0.3.5'
-
-    implementation("dev.ryanhcode.sable:sable-neoforge-${minecraft_version}:${sable_version}") {
-        exclude group: 'foundry.veil'
-        exclude group: 'com.simibubi.create'
-        exclude group: 'net.createmod.ponder'
-        exclude group: 'dev.engine-room.flywheel'
-        exclude group: 'com.tterrag.registrate'
-    }
-
-    compileOnly("top.theillusivec4.curios:curios-neoforge:${curios_version}")
-
-    compileOnly("io.wispforest:accessories-neoforge:${accessories_version}") { transitive = false }
-
+    // Accessories has no release for this Minecraft version, so its support is left out
+    compileOnly("maven.modrinth:curios:${curios_version}")
     compileOnly("maven.modrinth:jade:${jade_version}")
+}
 
+tasks.withType(JavaCompile).configureEach {
+    options.compilerArgs.addAll(['-Xmaxerrs', '10000'])
 }
 
 processResources {

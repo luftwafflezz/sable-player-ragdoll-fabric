@@ -1,5 +1,6 @@
 package dev.leo.sableplayerragdoll.physics;
 
+import net.minecraft.core.UUIDUtil;
 import dev.leo.sableplayerragdoll.SablePlayerRagdoll;
 import dev.leo.sableplayerragdoll.block.RagdollSeatBlock;
 import dev.leo.sableplayerragdoll.config.RagdollSettings;
@@ -26,7 +27,7 @@ public final class RagdollSeatingHelper {
                targetName(entity), RagdollRegistry.shortId(ragdollSubLevel.getUniqueId()), plotSeatPos.toShortString()
             );
          } else {
-            entity.getVehicle().getPersistentData().putUUID(RagdollBlockLifetime.SOURCE_SESSION,
+            entity.getVehicle().getPersistentData().store(RagdollBlockLifetime.SOURCE_SESSION, UUIDUtil.CODEC,
                   RagdollBlockOwnership.sessionId(ragdollSubLevel));
             if (entity instanceof ServerPlayer player) {
                seat.hideRider(player);
@@ -66,7 +67,7 @@ public final class RagdollSeatingHelper {
 
    private static String targetName(LivingEntity entity) {
       if (entity instanceof ServerPlayer player) {
-         return player.getGameProfile().getName();
+         return player.getGameProfile().name();
       }
       return entity.getType().getDescriptionId() + "#" + RagdollRegistry.shortId(entity.getUUID());
    }

@@ -119,7 +119,7 @@ public final class RagdollAssemblyHelper {
       BlockPos basePos = BlockPos.containing(baseCenter);
       for (int i = 0; i < PARTS.length; i++) {
          PartSpawn part = PARTS[i];
-         BlockPos safePos = new BlockPos(basePos.getX(), level.getMaxBuildHeight() - 1 - i, basePos.getZ());
+         BlockPos safePos = new BlockPos(basePos.getX(), level.getMaxY() - 1 - i, basePos.getZ());
          ServerSubLevel subLevel = assemblePart(level, safePos, part, profile, equipmentSource);
          if (subLevel != null) {
             spawnedParts.put(part.bodyPart(), new SpawnedPart(subLevel, baseCenter, subLevel.getPlot().getCenterBlock(), rightOffset(part, limbs.get(part.bodyPart()))));

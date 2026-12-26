@@ -3,22 +3,15 @@ package dev.leo.sableplayerragdoll.neoforge.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import dev.leo.sableplayerragdoll.block.entity.RagdollPartBlockEntity;
 import dev.leo.sableplayerragdoll.block.entity.RagdollPartBlockEntity.BodyPart;
-import dev.leo.sableplayerragdoll.entity.RagdollDollEntity;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.client.model.PlayerModel;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.entity.RenderLayerParent;
-import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.world.item.ItemStack;
-import top.theillusivec4.curios.api.CuriosCapability;
 import top.theillusivec4.curios.api.SlotContext;
-import top.theillusivec4.curios.api.client.CuriosRendererRegistry;
 import top.theillusivec4.curios.api.client.ICurioRenderer;
-import top.theillusivec4.curios.api.type.inventory.ICurioStacksHandler;
-
 
 final class CuriosRenderHelper {
 
@@ -42,19 +35,13 @@ final class CuriosRenderHelper {
         return parts == null ? bodyPart == BodyPart.TORSO : parts.contains(bodyPart);
     }
 
-    @SuppressWarnings({"unchecked", "rawtypes"})
-    static void renderFromStored(
-        BodyPart bodyPart,
-        RagdollPartBlockEntity blockEntity,
-        LivingEntity entity,
-        RenderLayerParent<RagdollDollEntity, PlayerModel<RagdollDollEntity>> parent,
-        PoseStack poseStack,
-        MultiBufferSource buffer,
-        int packedLight,
-        float partialTick
-    ) {
+    static void submit(RagdollPartRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
+        RagdollPartBlockEntity blockEntity = state.curiosSource;
+        EntityRendererProvider.Context context = RagdollPlayerRenderers.context();
+        if (context == null) return;
+
         for (String slotId : storedSlotIds(blockEntity)) {
-            if (!slotBelongsToPart(slotId, bodyPart)) continue;
+            if (!slotBelongsToPart(slotId, state.bodyPart)) continue;
 
             List<ItemStack> stacks = blockEntity.getCurioItems().getOrDefault(slotId, List.of());
             List<ItemStack> cosmetics = blockEntity.getCurioCosmeticItems().getOrDefault(slotId, List.of());
@@ -62,27 +49,18 @@ final class CuriosRenderHelper {
             for (int i = 0; i < slots; i++) {
                 if (!storedShouldRender(blockEntity, slotId, i)) continue;
                 ItemStack stack = storedEffectiveStack(cosmetics, i, storedStack(stacks, i));
-                if (stack.isEmpty()) continue;
+                ICurioRenderer renderer = stack.isEmpty() ? null : ICurioRenderer.getOrNull(stack);
+                if (renderer == null) continue;
 
-                SlotContext slotContext = new SlotContext(slotId, entity, i, false, true);
-
-                CuriosRendererRegistry.getRenderer(stack.getItem()).ifPresent(renderer -> {
-                    try {
-                        ICurioRenderer raw = renderer;
-                        raw.render(
-                            stack,
-                            slotContext,
-                            poseStack,
-                            parent,
-                            buffer,
-                            packedLight,
-                            partialTick,
-                            0.0f, 0.0f, 0.0f, 0.0f, 0.0f
-                        );
-                    } catch (Exception e) {
-                        // Swallow rendering errors for individual curio items.
-                    }
-                });
+                SlotContext slotContext = new SlotContext(slotId, state.curiosWearer, i, false, true);
+                poseStack.pushPose();
+                try {
+                    renderer.render(stack, slotContext, poseStack, collector, state.lightCoords, state.player, state.renderer, context, 0.0F, 0.0F);
+                } catch (RuntimeException e) {
+                    // One broken curio should not hide the ragdoll
+                } finally {
+                    poseStack.popPose();
+                }
             }
         }
     }
@@ -109,58 +87,5 @@ final class CuriosRenderHelper {
     private static boolean storedShouldRender(RagdollPartBlockEntity blockEntity, String slotId, int index) {
         List<Boolean> options = blockEntity.getCurioRenderOptions().get(slotId);
         return options == null || index >= options.size() || Boolean.TRUE.equals(options.get(index));
-    }
-
-    @SuppressWarnings("unchecked")
-    static void render(
-        BodyPart bodyPart,
-        LivingEntity entity,
-        RenderLayerParent<RagdollDollEntity, PlayerModel<RagdollDollEntity>> parent,
-        PoseStack poseStack,
-        MultiBufferSource buffer,
-        int packedLight,
-        float partialTick
-    ) {
-        var handler = entity.getCapability(CuriosCapability.INVENTORY);
-        if (handler == null) return;
-
-        for (Map.Entry<String, ICurioStacksHandler> entry : handler.getCurios().entrySet()) {
-            String slotId = entry.getKey();
-            if (!slotBelongsToPart(slotId, bodyPart)) continue;
-
-            ICurioStacksHandler stacksHandler = entry.getValue();
-            var stacks = stacksHandler.getStacks();
-            var cosmetics = stacksHandler.getCosmeticStacks();
-            var renders = stacksHandler.getRenders();
-
-            for (int i = 0; i < stacks.getSlots(); i++) {
-                if (!renders.get(i)) continue; // rendering disabled for this slot index
-
-                ItemStack cosmetic = i < cosmetics.getSlots() ? cosmetics.getStackInSlot(i) : ItemStack.EMPTY;
-                ItemStack stack = !cosmetic.isEmpty() ? cosmetic : stacks.getStackInSlot(i);
-                if (stack.isEmpty()) continue;
-
-                SlotContext slotContext = new SlotContext(slotId, entity, i, false, true);
-
-                CuriosRendererRegistry.getRenderer(stack.getItem()).ifPresent(renderer -> {
-                    try {
-                        @SuppressWarnings({"unchecked", "rawtypes"})
-                        ICurioRenderer raw = renderer;
-                        raw.render(
-                            stack,
-                            slotContext,
-                            poseStack,
-                            parent,
-                            buffer,
-                            packedLight,
-                            partialTick,
-                            0.0f, 0.0f, 0.0f, 0.0f, 0.0f
-                        );
-                    } catch (Exception e) {
-                        // Swallow rendering errors for individual curio items to avoid crashing.
-                    }
-                });
-            }
-        }
     }
 }

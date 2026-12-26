@@ -2,7 +2,7 @@ package dev.leo.sableplayerragdoll.neoforge.network;
 
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -12,7 +12,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 
 public final class RagdollNetworking {
-   private static final ResourceLocation GRAB_SLOWDOWN_ID = ResourceLocation.fromNamespaceAndPath("sable_player_ragdoll", "grab_slowdown");
+   private static final Identifier GRAB_SLOWDOWN_ID = Identifier.fromNamespaceAndPath("sable_player_ragdoll", "grab_slowdown");
 
    private RagdollNetworking() {
    }

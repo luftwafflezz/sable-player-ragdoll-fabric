@@ -1,5 +1,6 @@
 package dev.leo.sableplayerragdoll.mob;
 
+import net.minecraft.core.UUIDUtil;
 import dev.leo.sableplayerragdoll.mob.block.MobPartRole;
 import dev.leo.sableplayerragdoll.mob.block.entity.MobRagdollPartBlockEntity;
 import dev.leo.sableplayerragdoll.mob.api.MobRagdollLaunchOptions;
@@ -21,7 +22,7 @@ public final class MobRagdollAssemblyData {
                                dev.ryanhcode.sable.sublevel.ServerSubLevel body) {
         var id = block.ragdollIdentity();
         if (id.severed()) return;
-        if (id.assembly().getInt("MobDataVersion") >= 2) return;
+        if (id.assembly().getIntOr("MobDataVersion", 0) >= 2) return;
         if (!block.renderAnchor() && id.createdAt() >= 0) {
             CompoundTag marker = new CompoundTag();
             marker.putInt("MobDataVersion", 2);
@@ -30,46 +31,46 @@ public final class MobRagdollAssemblyData {
             return;
         }
         CompoundTag tag = id.assembly().copy();
-        if (!tag.hasUUID("EntityId") && body != null) {
+        if (!tag.read("EntityId", UUIDUtil.CODEC).isPresent() && body != null) {
             for (var item : MobRagdollSavedData.legacyEntries(level)) {
                 CompoundTag candidate = (CompoundTag) item;
-                var parts = candidate.getList("Parts", Tag.TAG_COMPOUND);
+                var parts = candidate.getListOrEmpty("Parts");
                 for (int i = 0; i < parts.size(); i++) {
-                    var part = parts.getCompound(i);
-                    if (!part.hasUUID("SubLevelId") || !body.getUniqueId().equals(part.getUUID("SubLevelId"))) continue;
+                    var part = parts.getCompoundOrEmpty(i);
+                    if (!part.read("SubLevelId", UUIDUtil.CODEC).isPresent() || !body.getUniqueId().equals(part.read("SubLevelId", UUIDUtil.CODEC).orElseThrow())) continue;
                     tag = candidate.copy();
                     if (!id.known()) {
-                        UUID owner = UUID.nameUUIDFromBytes(("legacy-mob:" + candidate.getUUID("EntityId") + ":" + candidate.getLong("SpawnedAt"))
+                        UUID owner = UUID.nameUUIDFromBytes(("legacy-mob:" + candidate.read("EntityId", UUIDUtil.CODEC).orElseThrow() + ":" + candidate.getLongOr("SpawnedAt", 0L))
                                 .getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                        block.setRagdollIdentity(owner, body.getUniqueId(), part.getString("Name"));
+                        block.setRagdollIdentity(owner, body.getUniqueId(), part.getStringOr("Name", ""));
                     }
                     break;
                 }
-                if (tag.hasUUID("EntityId")) break;
+                if (tag.read("EntityId", UUIDUtil.CODEC).isPresent()) break;
             }
         }
-        if (!tag.hasUUID("EntityId") && id.limb() != null) {
+        if (!tag.read("EntityId", UUIDUtil.CODEC).isPresent() && id.limb() != null) {
             for (var be : RagdollBlockOwnership.loadedBlocks(level)) {
                 if (be instanceof MobRagdollPartBlockEntity anchor && anchor.renderAnchor()
                         && id.limb().equals(anchor.ragdollIdentity().limb())
-                        && anchor.ragdollIdentity().assembly().hasUUID("EntityId")) {
+                        && anchor.ragdollIdentity().assembly().read("EntityId", UUIDUtil.CODEC).isPresent()) {
                     tag = anchor.ragdollIdentity().assembly().copy();
                     break;
                 }
             }
         }
-        if (!tag.hasUUID("EntityId")) return;
+        if (!tag.read("EntityId", UUIDUtil.CODEC).isPresent()) return;
         tag.putInt("MobDataVersion", 2);
         tag.remove("EntityData");
         tag.remove("EntityType");
-        if (tag.hasUUID("EntityId") && id.owner() != null) {
-            tag.putUUID("SessionId", id.owner());
-            boolean mobless = tag.getBoolean("Mobless");
-            int duration = tag.contains("DurationTicks") ? tag.getInt("DurationTicks") : DEFAULT_DURATION_TICKS;
-            long created = tag.getLong("SpawnedAt");
+        if (tag.read("EntityId", UUIDUtil.CODEC).isPresent() && id.owner() != null) {
+            tag.store("SessionId", UUIDUtil.CODEC, id.owner());
+            boolean mobless = tag.getBooleanOr("Mobless", false);
+            int duration = tag.contains("DurationTicks") ? tag.getIntOr("DurationTicks", 0) : DEFAULT_DURATION_TICKS;
+            long created = tag.getLongOr("SpawnedAt", 0L);
             boolean permanent = mobless && duration == MobRagdollAssembly.DEFAULT_MOBLESS_DURATION_TICKS;
             if (id.createdAt() < 0 || mobless) id.lifetime(created, permanent ? "PERMANENT" : mobless ? "TIMED" : "MOB",
-                    mobless ? null : tag.getUUID("EntityId"), permanent ? -1 : created + (long) duration);
+                    mobless ? null : tag.read("EntityId", UUIDUtil.CODEC).orElseThrow(), permanent ? -1 : created + (long) duration);
         }
         if (!block.renderAnchor()) {
             tag = new CompoundTag();
@@ -90,7 +91,7 @@ public final class MobRagdollAssemblyData {
             var id = mob.ragdollIdentity();
             if (id.owner() == null || id.severed()) continue;
             var tag = id.assembly();
-            if (tag.hasUUID("EntityId")) result.computeIfAbsent(id.owner(), owner -> decode(tag, owner));
+            if (tag.read("EntityId", UUIDUtil.CODEC).isPresent()) result.computeIfAbsent(id.owner(), owner -> decode(tag, owner));
         }
         return result;
     }
@@ -112,8 +113,8 @@ public final class MobRagdollAssemblyData {
     public static CompoundTag encode(Entry entry) {
         CompoundTag entryTag = new CompoundTag();
         entryTag.putInt("MobDataVersion", 2);
-        entryTag.putUUID("EntityId", entry.sourceId());
-        entryTag.putUUID("SessionId", entry.sessionId());
+        entryTag.store("EntityId", UUIDUtil.CODEC, entry.sourceId());
+        entryTag.store("SessionId", UUIDUtil.CODEC, entry.sessionId());
         entryTag.putLong("SpawnedAt", entry.spawnedAtTick);
         entryTag.putInt("DurationTicks", entry.durationTicks);
         entryTag.putInt("CorpseDurationTicks", entry.corpseDurationTicks);
@@ -143,7 +144,7 @@ public final class MobRagdollAssemblyData {
             partTag.putFloat("RotQw", info.rotQw());
             UUID subLevelId = entry.partIds.get(partEntry.getKey());
             if (subLevelId != null) {
-                partTag.putUUID("LimbId", subLevelId);
+                partTag.store("LimbId", UUIDUtil.CODEC, subLevelId);
             }
             partsTag.add(partTag);
         }
@@ -152,41 +153,41 @@ public final class MobRagdollAssemblyData {
     }
 
     public static Entry decode(CompoundTag entryTag, UUID session) {
-        long spawnedAtTick = entryTag.getLong("SpawnedAt");
-        int durationTicks = entryTag.contains("DurationTicks", Tag.TAG_INT)
-                ? entryTag.getInt("DurationTicks")
+        long spawnedAtTick = entryTag.getLongOr("SpawnedAt", 0L);
+        int durationTicks = entryTag.contains("DurationTicks")
+                ? entryTag.getIntOr("DurationTicks", 0)
                 : DEFAULT_DURATION_TICKS;
-        int corpseDurationTicks = entryTag.contains("CorpseDurationTicks", Tag.TAG_INT)
-                ? entryTag.getInt("CorpseDurationTicks")
+        int corpseDurationTicks = entryTag.contains("CorpseDurationTicks")
+                ? entryTag.getIntOr("CorpseDurationTicks", 0)
                 : MobRagdollLaunchOptions.DEFAULT_CORPSE_DURATION_TICKS;
-        CompoundTag posTag = entryTag.getCompound("PreRagdollPos");
-        Vec3 preRagdollPos = new Vec3(posTag.getDouble("X"), posTag.getDouble("Y"), posTag.getDouble("Z"));
-        ListTag partsTag = entryTag.getList("Parts", Tag.TAG_COMPOUND);
+        CompoundTag posTag = entryTag.getCompoundOrEmpty("PreRagdollPos");
+        Vec3 preRagdollPos = new Vec3(posTag.getDoubleOr("X", 0.0), posTag.getDoubleOr("Y", 0.0), posTag.getDoubleOr("Z", 0.0));
+        ListTag partsTag = entryTag.getListOrEmpty("Parts");
         Map<String, PartInfo> partInfos = new HashMap<>();
         Map<String, UUID> partIds = new HashMap<>();
         for (int j = 0; j < partsTag.size(); j++) {
-            CompoundTag partTag = partsTag.getCompound(j);
-            String name = partTag.getString("Name");
-            MobPartRole role = MobPartRole.valueOf(partTag.getString("Role").toUpperCase(java.util.Locale.ROOT));
-            float pivotX = partTag.getFloat("PivotX");
-            float pivotY = partTag.getFloat("PivotY");
-            float pivotZ = partTag.getFloat("PivotZ");
-            float centerX = partTag.getFloat("CenterX");
-            float centerY = partTag.getFloat("CenterY");
-            float centerZ = partTag.getFloat("CenterZ");
-            float rotQx = partTag.getFloat("RotQx");
-            float rotQy = partTag.getFloat("RotQy");
-            float rotQz = partTag.getFloat("RotQz");
-            float rotQw = partTag.contains("RotQw", Tag.TAG_FLOAT) ? partTag.getFloat("RotQw") : 1.0F;
+            CompoundTag partTag = partsTag.getCompoundOrEmpty(j);
+            String name = partTag.getStringOr("Name", "");
+            MobPartRole role = MobPartRole.valueOf(partTag.getStringOr("Role", "").toUpperCase(java.util.Locale.ROOT));
+            float pivotX = partTag.getFloatOr("PivotX", 0.0F);
+            float pivotY = partTag.getFloatOr("PivotY", 0.0F);
+            float pivotZ = partTag.getFloatOr("PivotZ", 0.0F);
+            float centerX = partTag.getFloatOr("CenterX", 0.0F);
+            float centerY = partTag.getFloatOr("CenterY", 0.0F);
+            float centerZ = partTag.getFloatOr("CenterZ", 0.0F);
+            float rotQx = partTag.getFloatOr("RotQx", 0.0F);
+            float rotQy = partTag.getFloatOr("RotQy", 0.0F);
+            float rotQz = partTag.getFloatOr("RotQz", 0.0F);
+            float rotQw = partTag.contains("RotQw") ? partTag.getFloatOr("RotQw", 0.0F) : 1.0F;
             partInfos.put(name, new PartInfo(role, pivotX, pivotY, pivotZ, centerX, centerY, centerZ,
                     rotQx, rotQy, rotQz, rotQw));
-            if (partTag.hasUUID("LimbId") || partTag.hasUUID("SubLevelId")) {
-                partIds.put(name, partTag.getUUID(partTag.hasUUID("LimbId") ? "LimbId" : "SubLevelId"));
+            if (partTag.read("LimbId", UUIDUtil.CODEC).isPresent() || partTag.read("SubLevelId", UUIDUtil.CODEC).isPresent()) {
+                partIds.put(name, partTag.read(partTag.read("LimbId", UUIDUtil.CODEC).isPresent() ? "LimbId" : "SubLevelId", UUIDUtil.CODEC).orElseThrow());
             }
         }
-        boolean mobless = entryTag.getBoolean("Mobless");
-        return new Entry(session, entryTag.getUUID("EntityId"), spawnedAtTick, durationTicks, corpseDurationTicks,
-                entryTag.getBoolean("FallApartOnDeath"), preRagdollPos, partInfos, partIds, mobless);
+        boolean mobless = entryTag.getBooleanOr("Mobless", false);
+        return new Entry(session, entryTag.read("EntityId", UUIDUtil.CODEC).orElseThrow(), spawnedAtTick, durationTicks, corpseDurationTicks,
+                entryTag.getBooleanOr("FallApartOnDeath", false), preRagdollPos, partInfos, partIds, mobless);
     }
 
     public record Entry(UUID sessionId, UUID sourceId, long spawnedAtTick, int durationTicks,

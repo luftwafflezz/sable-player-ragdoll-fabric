@@ -10,16 +10,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.AgeableListModel;
 import net.minecraft.client.model.EntityModel;
-import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
-import com.mojang.blaze3d.vertex.PoseStack;
+import dev.leo.sableplayerragdoll.client.render.EntityModelProbe;
+import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.state.level.CameraRenderState;
+import net.minecraft.util.ProblemReporter;
+import net.minecraft.world.level.storage.TagValueOutput;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 public final class MobRagdollClientExtractor {
     private MobRagdollClientExtractor() {
@@ -44,29 +46,28 @@ public final class MobRagdollClientExtractor {
     @SuppressWarnings({"rawtypes", "unchecked"})
     public static void extractAndSend(LivingEntity livingEntity) {
         Minecraft minecraft = Minecraft.getInstance();
-        EntityRenderer<? super LivingEntity> renderer =
-                (EntityRenderer<? super LivingEntity>) minecraft.getEntityRenderDispatcher().getRenderer(livingEntity);
-        if (!(renderer instanceof LivingEntityRenderer livingRenderer)) {
+        if (!(minecraft.getEntityRenderDispatcher().getRenderer(livingEntity) instanceof LivingEntityRenderer livingRenderer)) {
             return;
         }
 
-        EntityModel<?> model = livingRenderer.getModel();
-        ResourceLocation texture = livingRenderer.getTextureLocation(livingEntity);
-
         float bodyYaw = livingEntity.yBodyRot;
-        float limbSwing = livingEntity.walkAnimation.position(0.0F);
-        float limbSwingAmount = livingEntity.walkAnimation.speed(0.0F);
-        float headYaw = livingEntity.getYHeadRot() - bodyYaw;
-        float headPitch = livingEntity.getXRot();
-        EntityModel rawModel = model;
-        rawModel.young = livingEntity.isBaby();
+        LivingEntityRenderState state = (LivingEntityRenderState) livingRenderer.createRenderState(livingEntity, 0.0F);
+        state.isInvisible = false;
+        state.walkAnimationPos = livingEntity.walkAnimation.position(0.0F);
+        state.walkAnimationSpeed = livingEntity.walkAnimation.speed(0.0F);
+        state.yRot = livingEntity.getYHeadRot() - bodyYaw;
+        state.xRot = livingEntity.getXRot();
+        EntityModelProbe.Result probe = EntityModelProbe.probe(livingRenderer, state, new CameraRenderState());
+        if (probe == null) {
+            return;
+        }
+        EntityModel model = probe.model();
+        Identifier texture = livingRenderer.getTextureLocation(state);
 
         ExtractedMobModel extracted;
         ExtractedMobModel animated;
         try (EmfVanillaModelCompat.Session ignored = EmfVanillaModelCompat.enter(model)) {
-            rawModel.prepareMobModel(livingEntity, limbSwing, limbSwingAmount, 0.0F);
-            rawModel.setupAnim(livingEntity, limbSwing, limbSwingAmount, (float) livingEntity.tickCount, headYaw, headPitch);
-
+            model.setupAnim(state);
             extracted = RenderedModelExtractor.extract(model);
             animated = RenderedModelExtractor.extractAnimated(model);
         }
@@ -77,7 +78,7 @@ public final class MobRagdollClientExtractor {
 
         CompoundTag variantData = renderVariantData(livingEntity);
         boolean baby = livingEntity.isBaby();
-        float modelScale = getModelScale(livingEntity, livingRenderer, model, extracted);
+        float modelScale = probe.scale();
         Map<String, ExtractedMobModel.ExtractedPart> staticByName = extracted.parts().stream()
                 .collect(Collectors.toMap(ExtractedMobModel.ExtractedPart::name, p -> p, (first, second) -> first));
         List<MobRagdollSpawnPacket.Part> parts = extracted.parts().stream()
@@ -93,9 +94,9 @@ public final class MobRagdollClientExtractor {
                         baby))
                 .toList();
         if (!parts.isEmpty()) {
-            PacketDistributor.sendToServer(new MobRagdollSpawnPacket(
+            ClientPacketDistributor.sendToServer(new MobRagdollSpawnPacket(
                     livingEntity.getId(),
-                    livingEntity.getType().builtInRegistryHolder().key().location().toString(),
+                    livingEntity.getType().builtInRegistryHolder().key().identifier().toString(),
                     bodyYaw,
                     parts
             ));
@@ -103,7 +104,9 @@ public final class MobRagdollClientExtractor {
     }
 
     static CompoundTag renderVariantData(LivingEntity livingEntity) {
-        CompoundTag tag = livingEntity.saveWithoutId(new CompoundTag());
+        TagValueOutput saved = TagValueOutput.createWithContext(ProblemReporter.DISCARDING, livingEntity.registryAccess());
+        livingEntity.saveWithoutId(saved);
+        CompoundTag tag = saved.buildResult();
         stripAgeData(tag);
         return tag;
     }
@@ -120,7 +123,7 @@ public final class MobRagdollClientExtractor {
     private static MobRagdollSpawnPacket.Part toPacketPart(
             ExtractedMobModel.ExtractedPart part,
             ExtractedMobModel.ExtractedPart animatedPart,
-            ResourceLocation texture,
+            Identifier texture,
             List<String> keepPartNames,
         CompoundTag variantData,
         float modelScale,
@@ -212,99 +215,6 @@ public final class MobRagdollClientExtractor {
         }
         ExtractedMobModel.ExtractedPart parent = partsByName.get(part.parentName());
         return parent != null && parent.role() == part.role();
-    }
-
-    private static float getModelScale(LivingEntity livingEntity, LivingEntityRenderer<?, ?> renderer, EntityModel<?> model, ExtractedMobModel extracted) {
-        float rendererScale = probeRendererScale(renderer, livingEntity);
-        boolean ageableModelHandlesBabyScale = model instanceof AgeableListModel<?> && model.young;
-        boolean rendererHandlesBabyScale = livingEntity.isBaby() && rendererScaleDiffersFromBase(rendererScale, renderer, livingEntity);
-        if (livingEntity.isBaby() && !ageableModelHandlesBabyScale && !rendererHandlesBabyScale) {
-            float boundsScale = getBoundingBoxScale(livingEntity, extracted);
-            if (Float.isFinite(boundsScale) && boundsScale > 0.05F) {
-                return rendererScale * boundsScale;
-            }
-        }
-        return rendererScale * livingEntity.getScale();
-    }
-
-    private static final java.lang.reflect.Method SCALE_METHOD = resolveScaleMethod();
-
-    private static java.lang.reflect.Method resolveScaleMethod() {
-        try {
-            java.lang.reflect.Method method = LivingEntityRenderer.class.getDeclaredMethod(
-                    "scale", LivingEntity.class, PoseStack.class, float.class);
-            method.setAccessible(true);
-            return method;
-        } catch (NoSuchMethodException ignored) {
-            return null;
-        }
-    }
-
-    private static float probeRendererScale(LivingEntityRenderer<?, ?> renderer, LivingEntity entity) {
-        if (SCALE_METHOD == null) {
-            return getRendererScale(renderer);
-        }
-        try {
-            PoseStack poseStack = new PoseStack();
-            SCALE_METHOD.invoke(renderer, entity, poseStack, 1.0F);
-            org.joml.Vector3f scale = poseStack.last().pose().getScale(new org.joml.Vector3f());
-            float average = (Math.abs(scale.x) + Math.abs(scale.y) + Math.abs(scale.z)) / 3.0F;
-            return Float.isFinite(average) && average > 1.0E-4F ? average : 1.0F;
-        } catch (Throwable error) {
-            return getRendererScale(renderer);
-        }
-    }
-
-    private static boolean rendererScaleDiffersFromBase(float rendererScale, LivingEntityRenderer<?, ?> renderer, LivingEntity entity) {
-        float baseScale = getRendererScale(renderer) * entity.getScale();
-        return Float.isFinite(rendererScale)
-                && Float.isFinite(baseScale)
-                && Math.abs(rendererScale - baseScale) > 1.0E-3F;
-    }
-
-    private static float getBoundingBoxScale(LivingEntity livingEntity, ExtractedMobModel extracted) {
-        float minX = Float.POSITIVE_INFINITY;
-        float minY = Float.POSITIVE_INFINITY;
-        float minZ = Float.POSITIVE_INFINITY;
-        float maxX = Float.NEGATIVE_INFINITY;
-        float maxY = Float.NEGATIVE_INFINITY;
-        float maxZ = Float.NEGATIVE_INFINITY;
-        for (ExtractedMobModel.ExtractedPart part : extracted.parts()) {
-            if (part.attachment()) {
-                continue;
-            }
-            for (ExtractedMobModel.Box box : part.boxes()) {
-                minX = Math.min(minX, box.x());
-                minY = Math.min(minY, box.y());
-                minZ = Math.min(minZ, box.z());
-                maxX = Math.max(maxX, box.x() + box.width());
-                maxY = Math.max(maxY, box.y() + box.height());
-                maxZ = Math.max(maxZ, box.z() + box.depth());
-            }
-        }
-        if (!Float.isFinite(minX)) {
-            return livingEntity.getScale();
-        }
-        float modelWidth = Math.max(maxX - minX, maxZ - minZ) / 16.0F;
-        float modelHeight = (maxY - minY) / 16.0F;
-        float widthScale = modelWidth > 0.0F ? livingEntity.getBbWidth() / modelWidth : Float.NaN;
-        float heightScale = modelHeight > 0.0F ? livingEntity.getBbHeight() / modelHeight : Float.NaN;
-        if (Float.isFinite(widthScale) && Float.isFinite(heightScale)) {
-            return Math.max(widthScale, heightScale);
-        }
-        return Float.isFinite(heightScale) ? heightScale : widthScale;
-    }
-
-    private static float getRendererScale(LivingEntityRenderer<?, ?> renderer) {
-        for (Class<?> c = renderer.getClass(); c != Object.class; c = c.getSuperclass()) {
-            try {
-                java.lang.reflect.Field field = c.getDeclaredField("SCALE");
-                field.setAccessible(true);
-                return field.getFloat(renderer);
-            } catch (NoSuchFieldException | IllegalAccessException ignored) {
-            }
-        }
-        return 1.0F;
     }
 
     private static MobPartRole toBlockRole(PartRole role) {

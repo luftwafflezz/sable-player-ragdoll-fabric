@@ -1,17 +1,16 @@
 package dev.leo.sableplayerragdoll.neoforge.client;
 
+import net.minecraft.client.renderer.entity.player.AvatarRenderer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import dev.leo.sableplayerragdoll.api.RagdollLimbConfig;
 import dev.leo.sableplayerragdoll.api.RagdollLimbOptions;
 import dev.leo.sableplayerragdoll.block.entity.RagdollPartBlockEntity.BodyPart;
 import dev.leo.sableplayerragdoll.mob.client.EmfVanillaModelCompat;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.PlayerModel;
+import net.minecraft.client.model.player.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.client.renderer.entity.EntityRenderer;
-import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.player.Player;
 
 public final class RagdollClientPoseCapture {
 
@@ -24,19 +23,17 @@ public final class RagdollClientPoseCapture {
          return RagdollLimbOptions.defaults();
       }
 
-      EntityRenderer<? extends Player> renderer = minecraft.getEntityRenderDispatcher().getSkinMap().get(player.getSkin().model());
-      if (!(renderer instanceof PlayerRenderer playerRenderer)) {
+      AvatarRenderer<AbstractClientPlayer> renderer = RagdollPlayerRenderers.get(player.getSkin().model());
+      if (renderer == null) {
          return RagdollLimbOptions.defaults();
       }
 
-      float partialTick = 1.0F;
-      float limbSwing = player.walkAnimation.position(partialTick);
-      float limbSwingAmount = Math.min(player.walkAnimation.speed(partialTick), 1.0F);
-
-      PlayerModel<AbstractClientPlayer> model = playerRenderer.getModel();
+      AvatarRenderState state = renderer.createRenderState(player, 1.0F);
+      state.walkAnimationPos = player.walkAnimation.position(1.0F);
+      state.walkAnimationSpeed = Math.min(player.walkAnimation.speed(1.0F), 1.0F);
+      PlayerModel model = renderer.getModel();
       try (EmfVanillaModelCompat.Session ignored = EmfVanillaModelCompat.enter(model)) {
-         model.prepareMobModel(player, limbSwing, limbSwingAmount, partialTick);
-         model.setupAnim(player, limbSwing, limbSwingAmount, (float) player.tickCount, player.getYHeadRot() - player.yBodyRot, player.getXRot());
+         model.setupAnim(state);
 
          return RagdollLimbOptions.builder()
             .limb(BodyPart.HEAD, pose(model.head))

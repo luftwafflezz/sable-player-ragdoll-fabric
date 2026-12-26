@@ -132,7 +132,7 @@ public final class RagdollConfig {
    }
 
    public static void register(ModContainer container) {
-      container.registerConfig(Type.SERVER, SPEC);
+      container.registerConfig(Type.SYNCED, SPEC);
    }
 
    public static void onLoad(Loading event) {

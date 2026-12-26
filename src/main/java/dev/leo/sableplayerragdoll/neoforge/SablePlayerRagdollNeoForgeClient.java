@@ -1,5 +1,14 @@
 package dev.leo.sableplayerragdoll.neoforge;
 
+import dev.leo.sableplayerragdoll.mob.block.entity.MobRagdollPartBlockEntity;
+import dev.leo.sableplayerragdoll.neoforge.client.RagdollPlayerRenderers;
+import dev.leo.sableplayerragdoll.neoforge.client.RagdollPartRenderState;
+import dev.leo.sableplayerragdoll.mob.client.MobRagdollPartRenderState;
+import net.neoforged.neoforge.client.event.ExtractBlockOutlineRenderStateEvent;
+import net.neoforged.neoforge.registries.DeferredRegister;
+import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.client.core.registries.ClientRegistries;
 import dev.leo.sableplayerragdoll.block.RagdollPartBlock;
 import dev.leo.sableplayerragdoll.block.entity.RagdollPartBlockEntity;
 import dev.leo.sableplayerragdoll.entity.RagdollDollEntity;
@@ -19,19 +28,15 @@ import dev.leo.sableplayerragdoll.mob.MobRagdollBlocks;
 import dev.leo.sableplayerragdoll.mob.block.MobRagdollPartBlock;
 import dev.leo.sableplayerragdoll.mob.client.MobRagdollPartBlockEntityRenderer;
 import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.neoforge.client.event.RenderHighlightEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
-import net.neoforged.neoforge.client.event.EntityRenderersEvent.RegisterRenderers;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
+import net.neoforged.neoforge.client.event.RegisterHudLayersEvent;
 import net.neoforged.neoforge.common.NeoForge;
 
 @Mod(value = "sable_player_ragdoll", dist = {Dist.CLIENT})
@@ -46,34 +51,41 @@ public final class SablePlayerRagdollNeoForgeClient {
       RagdollControlsHint.init();
       RagdollGrabClient.init();
       RagdollBlockInteractClient.init();
-      modBus.addListener(SablePlayerRagdollNeoForgeClient::registerEntityRenderers);
+      registerRenderers(modBus);
+      modBus.addListener(RagdollPlayerRenderers::onAddLayers);
       modBus.addListener(SablePlayerRagdollNeoForgeClient::registerGuiLayers);
       NeoForge.EVENT_BUS.addListener(SablePlayerRagdollNeoForgeClient::onRenderHighlight);
    }
 
-   private static void onRenderHighlight(RenderHighlightEvent.Block event) {
+   private static void onRenderHighlight(ExtractBlockOutlineRenderStateEvent event) {
       Level level = Minecraft.getInstance().level;
       if (level == null) {
          return;
       }
-      var block = level.getBlockState(event.getTarget().getBlockPos()).getBlock();
+      var block = level.getBlockState(event.getBlockPos()).getBlock();
       if (block instanceof RagdollPartBlock || block instanceof MobRagdollPartBlock) {
          event.setCanceled(true);
       }
    }
 
-   private static void registerGuiLayers(RegisterGuiLayersEvent event) {
+   private static void registerGuiLayers(RegisterHudLayersEvent event) {
       event.registerAboveAll(
-         ResourceLocation.fromNamespaceAndPath("sable_player_ragdoll", "ragdoll_controls"),
+         Identifier.fromNamespaceAndPath("sable_player_ragdoll", "ragdoll_controls"),
          RagdollControlsHud::render
       );
    }
 
-   @SuppressWarnings("unchecked")
-   private static void registerEntityRenderers(RegisterRenderers event) {
-      event.registerEntityRenderer((EntityType<RagdollSeatEntity>) RagdollBlockRegistration.RAGDOLL_SEAT_ENTITY.get(), RagdollSeatEntityRenderer::new);
-      event.registerEntityRenderer((EntityType<RagdollDollEntity>) RagdollBlockRegistration.RAGDOLL_DOLL_ENTITY.get(), RagdollDollEntityRenderer::new);
-      event.registerBlockEntityRenderer((BlockEntityType<RagdollPartBlockEntity>) RagdollBlockRegistration.RAGDOLL_PART_BLOCK_ENTITY.get(), RagdollPartBlockEntityRenderer::new);
-      event.registerBlockEntityRenderer(MobRagdollBlocks.MOB_RAGDOLL_PART_ENTITY.get(), MobRagdollPartBlockEntityRenderer::new);
+   private static void registerRenderers(IEventBus modBus) {
+      DeferredRegister<EntityRendererProvider<?>> entities = DeferredRegister.create(ClientRegistries.ENTITY_RENDERER, "sable_player_ragdoll");
+      entities.register("ragdoll_seat", () -> (EntityRendererProvider<RagdollSeatEntity>) RagdollSeatEntityRenderer::new);
+      entities.register("ragdoll_doll", () -> (EntityRendererProvider<RagdollDollEntity>) RagdollDollEntityRenderer::new);
+      entities.register(modBus);
+
+      DeferredRegister<BlockEntityRendererProvider<?, ?>> blockEntities = DeferredRegister.create(ClientRegistries.BLOCK_ENTITY_RENDERER, "sable_player_ragdoll");
+      blockEntities.register("ragdoll_part",
+         () -> (BlockEntityRendererProvider<RagdollPartBlockEntity, RagdollPartRenderState>) RagdollPartBlockEntityRenderer::new);
+      blockEntities.register("mob_ragdoll_part",
+         () -> (BlockEntityRendererProvider<MobRagdollPartBlockEntity, MobRagdollPartRenderState>) MobRagdollPartBlockEntityRenderer::new);
+      blockEntities.register(modBus);
    }
 }

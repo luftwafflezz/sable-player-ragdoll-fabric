@@ -1,5 +1,5 @@
 {
-  "key.categories.sable_player_ragdoll": "Sable Ragdolls",
+  "key.category.sable_player_ragdoll.controls": "Sable Ragdolls",
   "key.sable_player_ragdoll.ragdoll": "Ragdoll",
   "sable_player_ragdoll.ragdoll.controls.line1": "Shift: Get Up · WASD: Roll",
   "sable_player_ragdoll.ragdoll.controls.line2": "Mouse %s/%s Point · %s/%s Grab",

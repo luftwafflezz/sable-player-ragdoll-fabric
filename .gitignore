@@ -18,3 +18,4 @@ crash-reports/
 .DS_Store
 Thumbs.db
 bin/
+libs/

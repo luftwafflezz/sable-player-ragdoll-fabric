@@ -1,12 +1,10 @@
 package dev.leo.sableplayerragdoll.neoforge.client;
 
 import java.util.List;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
-import net.minecraft.util.FastColor;
 
 public final class RagdollControlsHud {
    private static final int FADE_IN_TICKS = 10;
@@ -35,11 +33,11 @@ public final class RagdollControlsHud {
       }
    }
 
-   public static void render(GuiGraphics graphics, DeltaTracker deltaTracker) {
+   public static void render(GuiGraphicsExtractor graphics) {
       if (ticksRemaining <= 0 || lines.isEmpty()) {
          return;
       }
-      float remaining = ticksRemaining - deltaTracker.getGameTimeDeltaPartialTick(false);
+      float remaining = ticksRemaining - Minecraft.getInstance().getDeltaTracker().getGameTimeDeltaPartialTick(false);
       float elapsed = DISPLAY_TICKS - remaining;
       float progress;
       if (elapsed < FADE_IN_TICKS) {
@@ -53,19 +51,19 @@ public final class RagdollControlsHud {
       if (alpha <= 8) {
          return;
       }
-      int color = FastColor.ARGB32.color(alpha, -1);
+      int color = net.minecraft.util.ARGB.color(alpha, -1);
 
       Font font = Minecraft.getInstance().font;
       int lineHeight = font.lineHeight + 2;
       int count = lines.size();
-      graphics.pose().pushPose();
-      graphics.pose().translate((float) (graphics.guiWidth() / 2), (float) (graphics.guiHeight() - 68), 0.0F);
+      graphics.pose().pushMatrix();
+      graphics.pose().translate((float) (graphics.guiWidth() / 2), (float) (graphics.guiHeight() - 68));
       for (int i = 0; i < count; i++) {
          Component line = lines.get(i);
          int width = font.width(line);
          int y = -4 - (count - 1 - i) * lineHeight;
-         graphics.drawStringWithBackdrop(font, line, -width / 2, y, width, color);
+         graphics.textWithBackdrop(font, line, -width / 2, y, width, color);
       }
-      graphics.pose().popPose();
+      graphics.pose().popMatrix();
    }
 }

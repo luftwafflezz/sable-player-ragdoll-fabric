@@ -35,7 +35,7 @@ public final class MobRagdollClientState {
     public static boolean isDeathPending(Entity entity) {
         var data = entity.getPersistentData();
         if (!data.contains(DEATH_PENDING_UNTIL)) return false;
-        if (entity.level().getGameTime() < data.getLong(DEATH_PENDING_UNTIL)) return true;
+        if (entity.level().getGameTime() < data.getLongOr(DEATH_PENDING_UNTIL, 0L)) return true;
         data.remove(DEATH_PENDING_UNTIL);
         return false;
     }

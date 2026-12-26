@@ -1,5 +1,9 @@
 package dev.leo.sableplayerragdoll.mob.block.entity;
 
+import com.mojang.serialization.MapCodec;
+import net.minecraft.world.level.storage.ValueInput;
+import net.minecraft.world.level.storage.ValueOutput;
+import net.minecraft.core.UUIDUtil;
 import dev.leo.sableplayerragdoll.physics.RagdollBlockIdentity;
 import dev.leo.sableplayerragdoll.physics.RagdollBlockOwnership;
 import dev.leo.sableplayerragdoll.physics.RagdollOwnedBlock;
@@ -28,14 +32,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.HolderLookup;
+import net.minecraft.core.HolderGetter;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -47,6 +51,7 @@ import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
 public final class MobRagdollPartBlockEntity extends BlockEntity implements BlockEntitySubLevelActor, RagdollOwnedBlock {
+    private static final MapCodec<CompoundTag> TAG_CODEC = MapCodec.assumeMapUnsafe(CompoundTag.CODEC);
     private final RagdollBlockIdentity ragdollIdentity = new RagdollBlockIdentity();
 
     @Override
@@ -74,8 +79,8 @@ public final class MobRagdollPartBlockEntity extends BlockEntity implements Bloc
     private static final double GRAB_HOLD_DISTANCE = 1.0;
     private static final double GRAB_ANCHOR_Y_OFFSET = -0.6;
     private static final double GRAB_MAX_DISTANCE = 4.0;
-    private ResourceLocation texture = ResourceLocation.withDefaultNamespace("textures/block/light_blue_stained_glass.png");
-    private ResourceLocation entityType;
+    private Identifier texture = Identifier.withDefaultNamespace("textures/block/light_blue_stained_glass.png");
+    private Identifier entityType;
     private String partName = "";
     private List<String> keepPartNames = List.of();
     private List<Quad> quads = List.of();
@@ -99,7 +104,7 @@ public final class MobRagdollPartBlockEntity extends BlockEntity implements Bloc
         super(MobRagdollBlocks.MOB_RAGDOLL_PART_ENTITY.get(), pos, blockState);
     }
 
-    public void configure(ResourceLocation texture, List<Quad> quads, ResourceLocation entityType, UUID sourceEntityId, int sourceEntityNetworkId, String partName, List<String> keepPartNames, CompoundTag variantData, boolean baby, float renderScale, float renderQx, float renderQy, float renderQz, float renderQw, MobPartRole role, float visualXSize, float visualYSize, float visualZSize) {
+    public void configure(Identifier texture, List<Quad> quads, Identifier entityType, UUID sourceEntityId, int sourceEntityNetworkId, String partName, List<String> keepPartNames, CompoundTag variantData, boolean baby, float renderScale, float renderQx, float renderQy, float renderQz, float renderQw, MobPartRole role, float visualXSize, float visualYSize, float visualZSize) {
         this.texture = texture;
         this.quads = List.copyOf(quads);
         this.entityType = entityType;
@@ -123,7 +128,7 @@ public final class MobRagdollPartBlockEntity extends BlockEntity implements Bloc
     }
 
     public void configureCollisionOnly() {
-        this.texture = ResourceLocation.withDefaultNamespace("textures/block/light_blue_stained_glass.png");
+        this.texture = Identifier.withDefaultNamespace("textures/block/light_blue_stained_glass.png");
         this.quads = List.of();
         this.entityType = null;
         this.sourceEntityId = null;
@@ -145,7 +150,7 @@ public final class MobRagdollPartBlockEntity extends BlockEntity implements Bloc
         this.setChanged();
     }
 
-    public ResourceLocation texture() {
+    public Identifier texture() {
         return this.texture;
     }
 
@@ -153,7 +158,7 @@ public final class MobRagdollPartBlockEntity extends BlockEntity implements Bloc
         return this.quads;
     }
 
-    public ResourceLocation entityType() {
+    public Identifier entityType() {
         return this.entityType;
     }
 
@@ -330,15 +335,16 @@ public final class MobRagdollPartBlockEntity extends BlockEntity implements Bloc
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.saveAdditional(tag, registries);
+    protected void saveAdditional(ValueOutput output) {
+        super.saveAdditional(output);
+        CompoundTag tag = new CompoundTag();
         ragdollIdentity.save(tag);
         tag.putString("Texture", this.texture.toString());
         if (this.entityType != null) {
             tag.putString("EntityType", this.entityType.toString());
         }
         if (this.sourceEntityId != null) {
-            tag.putUUID("SourceEntityId", this.sourceEntityId);
+            tag.store("SourceEntityId", UUIDUtil.CODEC, this.sourceEntityId);
         }
         tag.putInt("SourceEntityNetworkId", this.sourceEntityNetworkId);
         tag.putString("PartName", this.partName);
@@ -381,61 +387,63 @@ public final class MobRagdollPartBlockEntity extends BlockEntity implements Bloc
             quadTags.add(quadTag);
         }
         tag.put("Quads", quadTags);
+        output.store(TAG_CODEC, tag);
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        super.loadAdditional(tag, registries);
+    protected void loadAdditional(ValueInput input) {
+        super.loadAdditional(input);
+        CompoundTag tag = input.read(TAG_CODEC).orElseGet(CompoundTag::new);
         ragdollIdentity.load(tag);
-        ResourceLocation parsed = ResourceLocation.tryParse(tag.getString("Texture"));
-        this.texture = parsed == null ? ResourceLocation.withDefaultNamespace("textures/block/light_blue_stained_glass.png") : parsed;
-        this.entityType = tag.contains("EntityType", Tag.TAG_STRING) ? ResourceLocation.tryParse(tag.getString("EntityType")) : null;
-        this.sourceEntityId = tag.hasUUID("SourceEntityId") ? tag.getUUID("SourceEntityId") : null;
-        this.sourceEntityNetworkId = tag.contains("SourceEntityNetworkId", Tag.TAG_INT) ? tag.getInt("SourceEntityNetworkId") : -1;
+        Identifier parsed = Identifier.tryParse(tag.getStringOr("Texture", ""));
+        this.texture = parsed == null ? Identifier.withDefaultNamespace("textures/block/light_blue_stained_glass.png") : parsed;
+        this.entityType = tag.contains("EntityType") ? Identifier.tryParse(tag.getStringOr("EntityType", "")) : null;
+        this.sourceEntityId = tag.read("SourceEntityId", UUIDUtil.CODEC).isPresent() ? tag.read("SourceEntityId", UUIDUtil.CODEC).orElseThrow() : null;
+        this.sourceEntityNetworkId = tag.contains("SourceEntityNetworkId") ? tag.getIntOr("SourceEntityNetworkId", 0) : -1;
         if (ragdollIdentity.severed()) {
             this.sourceEntityId = null;
             this.sourceEntityNetworkId = -1;
         }
-        this.partName = tag.getString("PartName");
-        this.variantData = tag.contains("VariantData") ? sanitizedVariantData(tag.getCompound("VariantData")) : null;
-        this.baby = tag.getBoolean("Baby");
-        this.renderScale = tag.contains("RenderScale", Tag.TAG_FLOAT) ? tag.getFloat("RenderScale") : 1.0F;
-        this.renderQx = tag.contains("RenderQx", Tag.TAG_FLOAT) ? tag.getFloat("RenderQx") : 0.0F;
-        this.renderQy = tag.contains("RenderQy", Tag.TAG_FLOAT) ? tag.getFloat("RenderQy") : 0.0F;
-        this.renderQz = tag.contains("RenderQz", Tag.TAG_FLOAT) ? tag.getFloat("RenderQz") : 0.0F;
-        this.renderQw = tag.contains("RenderQw", Tag.TAG_FLOAT) ? tag.getFloat("RenderQw") : 1.0F;
-        this.role = MobPartRole.byName(tag.getString("Role"));
-        this.renderAnchor = !tag.contains("RenderAnchor", Tag.TAG_BYTE) || tag.getBoolean("RenderAnchor");
-        this.visualXSize = tag.contains("VisualXSize", Tag.TAG_FLOAT) ? Math.max(1.0F, tag.getFloat("VisualXSize")) : 8.0F;
-        this.visualYSize = tag.contains("VisualYSize", Tag.TAG_FLOAT) ? Math.max(1.0F, tag.getFloat("VisualYSize")) : 8.0F;
-        this.visualZSize = tag.contains("VisualZSize", Tag.TAG_FLOAT) ? Math.max(1.0F, tag.getFloat("VisualZSize")) : 8.0F;
+        this.partName = tag.getStringOr("PartName", "");
+        this.variantData = tag.contains("VariantData") ? sanitizedVariantData(tag.getCompoundOrEmpty("VariantData")) : null;
+        this.baby = tag.getBooleanOr("Baby", false);
+        this.renderScale = tag.contains("RenderScale") ? tag.getFloatOr("RenderScale", 0.0F) : 1.0F;
+        this.renderQx = tag.contains("RenderQx") ? tag.getFloatOr("RenderQx", 0.0F) : 0.0F;
+        this.renderQy = tag.contains("RenderQy") ? tag.getFloatOr("RenderQy", 0.0F) : 0.0F;
+        this.renderQz = tag.contains("RenderQz") ? tag.getFloatOr("RenderQz", 0.0F) : 0.0F;
+        this.renderQw = tag.contains("RenderQw") ? tag.getFloatOr("RenderQw", 0.0F) : 1.0F;
+        this.role = MobPartRole.byName(tag.getStringOr("Role", ""));
+        this.renderAnchor = !tag.contains("RenderAnchor") || tag.getBooleanOr("RenderAnchor", false);
+        this.visualXSize = tag.contains("VisualXSize") ? Math.max(1.0F, tag.getFloatOr("VisualXSize", 0.0F)) : 8.0F;
+        this.visualYSize = tag.contains("VisualYSize") ? Math.max(1.0F, tag.getFloatOr("VisualYSize", 0.0F)) : 8.0F;
+        this.visualZSize = tag.contains("VisualZSize") ? Math.max(1.0F, tag.getFloatOr("VisualZSize", 0.0F)) : 8.0F;
         List<String> loadedKeepNames = new ArrayList<>();
-        if (tag.contains("KeepPartNames", Tag.TAG_LIST)) {
-            ListTag keepNameTags = tag.getList("KeepPartNames", Tag.TAG_STRING);
+        if (tag.contains("KeepPartNames")) {
+            ListTag keepNameTags = tag.getListOrEmpty("KeepPartNames");
             for (int i = 0; i < keepNameTags.size(); i++) {
-                loadedKeepNames.add(keepNameTags.getString(i));
+                loadedKeepNames.add(keepNameTags.getStringOr(i, ""));
             }
         }
         this.keepPartNames = List.copyOf(loadedKeepNames);
         List<Quad> loadedQuads = new ArrayList<>();
-        if (tag.contains("Quads", Tag.TAG_LIST)) {
-            ListTag quadTags = tag.getList("Quads", Tag.TAG_COMPOUND);
+        if (tag.contains("Quads")) {
+            ListTag quadTags = tag.getListOrEmpty("Quads");
             for (int i = 0; i < quadTags.size(); i++) {
-                CompoundTag quadTag = quadTags.getCompound(i);
+                CompoundTag quadTag = quadTags.getCompoundOrEmpty(i);
                 List<Vertex> vertices = new ArrayList<>(4);
-                ListTag vertexTags = quadTag.getList("Vertices", Tag.TAG_COMPOUND);
+                ListTag vertexTags = quadTag.getListOrEmpty("Vertices");
                 for (int v = 0; v < vertexTags.size(); v++) {
-                    CompoundTag vertexTag = vertexTags.getCompound(v);
+                    CompoundTag vertexTag = vertexTags.getCompoundOrEmpty(v);
                     vertices.add(new Vertex(
-                            vertexTag.getFloat("X"),
-                            vertexTag.getFloat("Y"),
-                            vertexTag.getFloat("Z"),
-                            vertexTag.getFloat("U"),
-                            vertexTag.getFloat("V")
+                            vertexTag.getFloatOr("X", 0.0F),
+                            vertexTag.getFloatOr("Y", 0.0F),
+                            vertexTag.getFloatOr("Z", 0.0F),
+                            vertexTag.getFloatOr("U", 0.0F),
+                            vertexTag.getFloatOr("V", 0.0F)
                     ));
                 }
                 if (vertices.size() == 4) {
-                    loadedQuads.add(new Quad(List.copyOf(vertices), quadTag.getFloat("NX"), quadTag.getFloat("NY"), quadTag.getFloat("NZ")));
+                    loadedQuads.add(new Quad(List.copyOf(vertices), quadTag.getFloatOr("NX", 0.0F), quadTag.getFloatOr("NY", 0.0F), quadTag.getFloatOr("NZ", 0.0F)));
                 }
             }
         }
@@ -448,7 +456,7 @@ public final class MobRagdollPartBlockEntity extends BlockEntity implements Bloc
     }
 
     @Override
-    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+    public CompoundTag getUpdateTag(HolderGetter.Provider registries) {
         return this.saveCustomOnly(registries);
     }
 

@@ -1,6 +1,7 @@
 package dev.leo.sableplayerragdoll.mob;
 
-import net.minecraft.core.HolderLookup;
+import net.minecraft.world.level.saveddata.SavedDataType;
+import net.minecraft.resources.Identifier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -9,21 +10,22 @@ import net.minecraft.world.level.saveddata.SavedData;
 
 public final class MobRagdollSavedData extends SavedData {
     private ListTag entries = new ListTag();
-    private static final Factory<MobRagdollSavedData> FACTORY = new Factory<>(
-            MobRagdollSavedData::new, MobRagdollSavedData::load, null);
+    private static final SavedDataType<MobRagdollSavedData> TYPE = new SavedDataType<>(
+            Identifier.fromNamespaceAndPath("sable_player_ragdoll", "mob_ragdolls"), MobRagdollSavedData::new,
+            CompoundTag.CODEC.xmap(MobRagdollSavedData::load, MobRagdollSavedData::save));
 
     public static ListTag legacyEntries(ServerLevel level) {
-        return level.getDataStorage().computeIfAbsent(FACTORY, "sable_player_ragdoll_mob_ragdolls").entries.copy();
+        return level.getDataStorage().computeIfAbsent(TYPE).entries.copy();
     }
 
-    private static MobRagdollSavedData load(CompoundTag tag, HolderLookup.Provider registries) {
+    private static MobRagdollSavedData load(CompoundTag tag) {
         var data = new MobRagdollSavedData();
-        data.entries = tag.getList("Entries", Tag.TAG_COMPOUND).copy();
+        data.entries = tag.getListOrEmpty("Entries").copy();
         return data;
     }
 
-    @Override
-    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+    private CompoundTag save() {
+        CompoundTag tag = new CompoundTag();
         tag.put("Entries", entries.copy());
         return tag;
     }
