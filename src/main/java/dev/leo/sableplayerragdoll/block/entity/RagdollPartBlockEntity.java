@@ -383,7 +383,6 @@ public final class RagdollPartBlockEntity extends BlockEntity implements BlockEn
       if (!this.curiosCosmeticItems.isEmpty()) output.store("CurioCosmeticItems", SLOT_ITEMS_CODEC, this.curiosCosmeticItems);
       if (!this.accessoriesItems.isEmpty()) output.store("AccessoriesItems", SLOT_ITEMS_CODEC, this.accessoriesItems);
       if (!this.accessoriesCosmeticItems.isEmpty()) output.store("AccessoriesCosmeticItems", SLOT_ITEMS_CODEC, this.accessoriesCosmeticItems);
-      if (!this.accessoriesRenderOptions.isEmpty()) tag.put("AccessoriesRenderOptions", saveBooleanSlotMap(this.accessoriesRenderOptions));
    }
 
    @Override
