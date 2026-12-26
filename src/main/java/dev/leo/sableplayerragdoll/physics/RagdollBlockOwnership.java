@@ -1,5 +1,6 @@
 package dev.leo.sableplayerragdoll.physics;
 
+import net.minecraft.core.UUIDUtil;
 import dev.leo.sableplayerragdoll.mob.block.entity.MobRagdollPartBlockEntity;
 
 import dev.ryanhcode.sable.api.sublevel.SubLevelContainer;
@@ -41,7 +42,7 @@ public final class RagdollBlockOwnership {
         var source = level.getEntity(player);
         if (source != null && source.getVehicle() != null) {
             var tag = source.getVehicle().getPersistentData();
-            if (tag.hasUUID(RagdollBlockLifetime.SOURCE_SESSION)) return tag.getUUID(RagdollBlockLifetime.SOURCE_SESSION);
+            if (tag.read(RagdollBlockLifetime.SOURCE_SESSION, UUIDUtil.CODEC).isPresent()) return tag.read(RagdollBlockLifetime.SOURCE_SESSION, UUIDUtil.CODEC).orElseThrow();
         }
         for (var be : loadedBlocks(level)) {
             var identity = ((RagdollOwnedBlock) be).ragdollIdentity();

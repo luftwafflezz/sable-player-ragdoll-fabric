@@ -1,5 +1,6 @@
 package dev.leo.sableplayerragdoll.neoforge.mixin;
 
+import net.minecraft.world.phys.Vec3;
 import dev.leo.sableplayerragdoll.entity.RagdollSeatEntity;
 import dev.leo.sableplayerragdoll.mob.MobRagdollAssembly;
 import dev.leo.sableplayerragdoll.mob.client.MobRagdollClientState;
@@ -58,7 +59,7 @@ public abstract class EntityRagdollHiddenMixin {
     }
 
     @Inject(method = "interact", at = @At("HEAD"), cancellable = true)
-    private void blockDirectInteract(Player player, InteractionHand hand, CallbackInfoReturnable<InteractionResult> cir) {
+    private void blockDirectInteract(Player player, InteractionHand hand, Vec3 location, CallbackInfoReturnable<InteractionResult> cir) {
         if (!ragdollPipeActive() && isHiddenRagdollSource()) {
             cir.setReturnValue(InteractionResult.FAIL);
         }

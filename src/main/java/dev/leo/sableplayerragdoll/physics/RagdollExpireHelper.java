@@ -1,5 +1,6 @@
 package dev.leo.sableplayerragdoll.physics;
 
+import net.minecraft.core.UUIDUtil;
 import dev.leo.sableplayerragdoll.RagdollSeatCallbacks;
 import dev.leo.sableplayerragdoll.SablePlayerRagdoll;
 import dev.leo.sableplayerragdoll.api.RagdollEndEvent;
@@ -63,8 +64,8 @@ public final class RagdollExpireHelper {
       if (entity instanceof LivingEntity livingEntity) {
          if (livingEntity.getVehicle() != null) {
             var seatTag = livingEntity.getVehicle().getPersistentData();
-            if (seatTag.hasUUID(RagdollBlockLifetime.SOURCE_SESSION)
-                  && !RagdollBlockOwnership.sessionId(subLevel).equals(seatTag.getUUID(RagdollBlockLifetime.SOURCE_SESSION))) return;
+            if (seatTag.read(RagdollBlockLifetime.SOURCE_SESSION, UUIDUtil.CODEC).isPresent()
+                  && !RagdollBlockOwnership.sessionId(subLevel).equals(seatTag.read(RagdollBlockLifetime.SOURCE_SESSION, UUIDUtil.CODEC).orElseThrow())) return;
          }
          Vec3 releasePosition = releasePosition(level, subLevel);
          Vec3 inheritedVelocity = sublevelVelocityAsBlocksPerTick(level, subLevel);
@@ -74,7 +75,7 @@ public final class RagdollExpireHelper {
          }
          if (releasePosition != null) {
             if (livingEntity instanceof ServerPlayer player) {
-               player.teleportTo(level, releasePosition.x, releasePosition.y, releasePosition.z, player.getYRot(), player.getXRot());
+               player.teleportTo(level, releasePosition.x, releasePosition.y, releasePosition.z, java.util.Set.of(), player.getYRot(), player.getXRot(), true);
             } else {
                livingEntity.teleportTo(releasePosition.x, releasePosition.y, releasePosition.z);
             }
@@ -121,8 +122,8 @@ public final class RagdollExpireHelper {
       if (bounds != null) {
          for (RagdollSeatEntity seat : level.getEntitiesOfClass(RagdollSeatEntity.class, bounds)) {
             var seatTag = seat.getPersistentData();
-            if (!seatTag.hasUUID(RagdollBlockLifetime.SOURCE_SESSION)
-                  || !RagdollBlockOwnership.sessionId(subLevel).equals(seatTag.getUUID(RagdollBlockLifetime.SOURCE_SESSION))) continue;
+            if (!seatTag.read(RagdollBlockLifetime.SOURCE_SESSION, UUIDUtil.CODEC).isPresent()
+                  || !RagdollBlockOwnership.sessionId(subLevel).equals(seatTag.read(RagdollBlockLifetime.SOURCE_SESSION, UUIDUtil.CODEC).orElseThrow())) continue;
             seat.ejectPassengers();
             seat.discard();
          }

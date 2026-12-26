@@ -1,5 +1,6 @@
 package dev.leo.sableplayerragdoll.physics;
 
+import net.minecraft.core.UUIDUtil;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
@@ -99,40 +100,40 @@ public final class RagdollBlockIdentity {
     public void save(CompoundTag tag) {
         CompoundTag identity = new CompoundTag();
         identity.putInt("Version", 3);
-        if (parent != null) identity.putUUID("Parent", parent);
+        if (parent != null) identity.store("Parent", UUIDUtil.CODEC, parent);
         identity.putLong("OrphanDeadline", orphanDeadline);
         identity.putLong("CreatedAt", createdAt);
         identity.putLong("ExpiresAt", expiresAt);
         identity.putString("Lifetime", lifetime);
-        if (source != null) identity.putUUID("Source", source);
+        if (source != null) identity.store("Source", UUIDUtil.CODEC, source);
         identity.put("Session", session.copy());
         identity.put("Assembly", assembly.copy());
-        if (owner != null) identity.putUUID("Owner", owner);
-        if (limb != null) identity.putUUID("Limb", limb);
+        if (owner != null) identity.store("Owner", UUIDUtil.CODEC, owner);
+        if (limb != null) identity.store("Limb", UUIDUtil.CODEC, limb);
         identity.putString("Kind", kind);
         identity.putBoolean("Severed", severed);
         tag.put(KEY, identity);
     }
 
     public void load(CompoundTag tag) {
-        CompoundTag identity = tag.getCompound(KEY);
-        createdAt = identity.contains("CreatedAt") ? identity.getLong("CreatedAt") : -1;
-        expiresAt = identity.contains("ExpiresAt") ? identity.getLong("ExpiresAt") : -1;
-        lifetime = identity.contains("Lifetime") ? identity.getString("Lifetime") : "UNBOUND";
-        source = identity.hasUUID("Source") ? identity.getUUID("Source") : null;
-        session = identity.getCompound("Session").copy();
-        assembly = identity.getCompound("Assembly").copy();
+        CompoundTag identity = tag.getCompoundOrEmpty(KEY);
+        createdAt = identity.contains("CreatedAt") ? identity.getLongOr("CreatedAt", 0L) : -1;
+        expiresAt = identity.contains("ExpiresAt") ? identity.getLongOr("ExpiresAt", 0L) : -1;
+        lifetime = identity.contains("Lifetime") ? identity.getStringOr("Lifetime", "") : "UNBOUND";
+        source = identity.read("Source", UUIDUtil.CODEC).isPresent() ? identity.read("Source", UUIDUtil.CODEC).orElseThrow() : null;
+        session = identity.getCompoundOrEmpty("Session").copy();
+        assembly = identity.getCompoundOrEmpty("Assembly").copy();
         loadedAt = -1;
-        limb = identity.hasUUID("Limb") ? identity.getUUID("Limb") : null;
-        severed = identity.getBoolean("Severed");
-        owner = !severed && identity.hasUUID("Owner") ? identity.getUUID("Owner") : null;
-        kind = identity.getString("Kind");
-        parent = identity.hasUUID("Parent") ? identity.getUUID("Parent") : null;
+        limb = identity.read("Limb", UUIDUtil.CODEC).isPresent() ? identity.read("Limb", UUIDUtil.CODEC).orElseThrow() : null;
+        severed = identity.getBooleanOr("Severed", false);
+        owner = !severed && identity.read("Owner", UUIDUtil.CODEC).isPresent() ? identity.read("Owner", UUIDUtil.CODEC).orElseThrow() : null;
+        kind = identity.getStringOr("Kind", "");
+        parent = identity.read("Parent", UUIDUtil.CODEC).isPresent() ? identity.read("Parent", UUIDUtil.CODEC).orElseThrow() : null;
         // Version 2 player limbs depended directly on the torso. Mob ownership IDs
         // are not necessarily limb IDs, so do not infer a mob hierarchy here.
-        if (identity.getInt("Version") < 3 && owner != null && !owner.equals(limb)
+        if (identity.getIntOr("Version", 0) < 3 && owner != null && !owner.equals(limb)
                 && session.contains("startTick")) parent = owner;
-        orphanDeadline = identity.contains("OrphanDeadline") ? identity.getLong("OrphanDeadline") : -1;
+        orphanDeadline = identity.contains("OrphanDeadline") ? identity.getLongOr("OrphanDeadline", 0L) : -1;
         resetReferences();
     }
 }

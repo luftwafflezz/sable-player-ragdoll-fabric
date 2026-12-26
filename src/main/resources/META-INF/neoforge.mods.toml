@@ -5,7 +5,7 @@ license = "${license}"
 modId = "${mod_id}"
 version = "${version}"
 displayName = "${mod_name}"
-logoFile = "sable_player_ragdoll_icon.png"
+bannerFile = "sable_player_ragdoll_icon.png"
 authors = "${mod_author}"
 description = '''${description}'''
 [[mixins]]
@@ -15,13 +15,13 @@ config = "sable_player_ragdoll.neoforge.mixins.json"
 [[dependencies."${mod_id}"]]
 modId = "neoforge"
 type = "required"
-versionRange = "[21.1.219,)"
+versionRange = "[26.4.1.7-beta,)"
 ordering = "NONE"
 side = "BOTH"
 [[dependencies."${mod_id}"]]
 modId = "minecraft"
 type = "required"
-versionRange = "[1.21.1]"
+versionRange = "${minecraft_version_range}"
 ordering = "NONE"
 side = "BOTH"
 [[dependencies.${mod_id}]]
@@ -33,6 +33,6 @@ side = "BOTH"
 [[dependencies.${mod_id}]]
 modId = "jade"
 type = "optional"
-versionRange = "[15,)"
+versionRange = "[26.4,)"
 ordering = "AFTER"
 side = "CLIENT"

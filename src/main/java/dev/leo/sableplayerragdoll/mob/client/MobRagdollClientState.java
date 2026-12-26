@@ -1,12 +1,13 @@
 package dev.leo.sableplayerragdoll.mob.client;
 
+import com.google.common.collect.MapMaker;
 import java.util.Collections;
 import java.util.Set;
-import java.util.WeakHashMap;
 import net.minecraft.world.entity.Entity;
 
 public final class MobRagdollClientState {
-    private static final Set<Entity> HIDDEN_SOURCES = Collections.newSetFromMap(new WeakHashMap<>());
+    // Compares by identity: this is asked about entities that have no ID yet, and hashing those fails
+    private static final Set<Entity> HIDDEN_SOURCES = Collections.newSetFromMap(new MapMaker().weakKeys().makeMap());
     private static final String DEATH_PENDING_UNTIL = "sable_player_ragdoll_death_pending_until";
     private static final int DEATH_PENDING_TICKS = 60;
 
@@ -35,7 +36,7 @@ public final class MobRagdollClientState {
     public static boolean isDeathPending(Entity entity) {
         var data = entity.getPersistentData();
         if (!data.contains(DEATH_PENDING_UNTIL)) return false;
-        if (entity.level().getGameTime() < data.getLong(DEATH_PENDING_UNTIL)) return true;
+        if (entity.level().getGameTime() < data.getLongOr(DEATH_PENDING_UNTIL, 0L)) return true;
         data.remove(DEATH_PENDING_UNTIL);
         return false;
     }

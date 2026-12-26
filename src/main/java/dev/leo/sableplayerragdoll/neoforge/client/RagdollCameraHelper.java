@@ -1,5 +1,6 @@
 package dev.leo.sableplayerragdoll.neoforge.client;
 
+import net.minecraft.world.entity.Entity;
 import dev.leo.sableplayerragdoll.SablePlayerRagdoll;
 import dev.leo.sableplayerragdoll.entity.RagdollSeatEntity;
 import dev.leo.sableplayerragdoll.neoforge.config.RagdollClientConfig;
@@ -79,13 +80,13 @@ public final class RagdollCameraHelper {
       }
    }
 
-   private static void onRenderPlayer(RenderPlayerEvent.Pre event) {
+   private static void onRenderPlayer(RenderPlayerEvent.Pre<?> event) {
       Minecraft minecraft = Minecraft.getInstance();
-      if (event.getEntity().getVehicle() instanceof RagdollSeatEntity) {
-         event.setCanceled(true);
+      Entity entity = minecraft.level == null ? null : minecraft.level.getEntity(event.getRenderState().id);
+      if (entity == null) {
          return;
       }
-      if (suppressLocalPlayerRender && minecraft.player != null && event.getEntity() == minecraft.player) {
+      if (entity.getVehicle() instanceof RagdollSeatEntity || suppressLocalPlayerRender && entity == minecraft.player) {
          event.setCanceled(true);
       }
    }
@@ -99,7 +100,7 @@ public final class RagdollCameraHelper {
    private static void onCalculateCameraDistance(CalculateDetachedCameraDistanceEvent event) {
       Minecraft minecraft = Minecraft.getInstance();
       if (minecraft.options.getCameraType() != SableCameraTypes.SUB_LEVEL_VIEW_UNLOCKED) return;
-      if (minecraft.player == null || event.getCamera().getEntity() != minecraft.player) return;
+      if (minecraft.player == null || event.getCamera().entity() != minecraft.player) return;
       if (!(minecraft.player.getVehicle() instanceof RagdollSeatEntity)) return;
       event.setDistance((float) RagdollClientConfig.subLevelCameraDistance());
    }

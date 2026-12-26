@@ -70,29 +70,29 @@ public final class RagdollAssemblyData {
    private static RagdollLimbOptions decodeLimbs(CompoundTag record) {
       if (!record.contains("Limbs")) return RagdollLimbOptions.defaults();
       RagdollLimbOptions.Builder builder = RagdollLimbOptions.builder();
-      for (Tag entry : record.getList("Limbs", Tag.TAG_COMPOUND)) {
+      for (Tag entry : record.getListOrEmpty("Limbs")) {
          CompoundTag limbTag = (CompoundTag) entry;
          RagdollLimbConfig.Builder config = RagdollLimbConfig.builder();
-         if (limbTag.contains("Pitch")) config.pitch(limbTag.getDouble("Pitch"));
-         if (limbTag.contains("Yaw")) config.yaw(limbTag.getDouble("Yaw"));
-         if (limbTag.contains("Roll")) config.roll(limbTag.getDouble("Roll"));
+         if (limbTag.contains("Pitch")) config.pitch(limbTag.getDoubleOr("Pitch", 0.0));
+         if (limbTag.contains("Yaw")) config.yaw(limbTag.getDoubleOr("Yaw", 0.0));
+         if (limbTag.contains("Roll")) config.roll(limbTag.getDoubleOr("Roll", 0.0));
          if (limbTag.contains("InitialPitch") || limbTag.contains("InitialYaw") || limbTag.contains("InitialRoll")) {
             config.initialRotation(
-               limbTag.contains("InitialPitch") ? limbTag.getDouble("InitialPitch") : 0.0,
-               limbTag.contains("InitialYaw") ? limbTag.getDouble("InitialYaw") : 0.0,
-               limbTag.contains("InitialRoll") ? limbTag.getDouble("InitialRoll") : 0.0
+               limbTag.contains("InitialPitch") ? limbTag.getDoubleOr("InitialPitch", 0.0) : 0.0,
+               limbTag.contains("InitialYaw") ? limbTag.getDoubleOr("InitialYaw", 0.0) : 0.0,
+               limbTag.contains("InitialRoll") ? limbTag.getDoubleOr("InitialRoll", 0.0) : 0.0
             );
          }
          if (limbTag.contains("Right") || limbTag.contains("Up") || limbTag.contains("Forward")) {
             config.offset(
-               limbTag.contains("Right") ? limbTag.getDouble("Right") : 0.0,
-               limbTag.contains("Up") ? limbTag.getDouble("Up") : 0.0,
-               limbTag.contains("Forward") ? limbTag.getDouble("Forward") : 0.0
+               limbTag.contains("Right") ? limbTag.getDoubleOr("Right", 0.0) : 0.0,
+               limbTag.contains("Up") ? limbTag.getDoubleOr("Up", 0.0) : 0.0,
+               limbTag.contains("Forward") ? limbTag.getDoubleOr("Forward", 0.0) : 0.0
             );
          }
-         if (limbTag.contains("Stiffness")) config.stiffness(limbTag.getDouble("Stiffness"));
-         if (limbTag.contains("Damping")) config.damping(limbTag.getDouble("Damping"));
-         builder.limb(BodyPart.byName(limbTag.getString("BodyPart")), config);
+         if (limbTag.contains("Stiffness")) config.stiffness(limbTag.getDoubleOr("Stiffness", 0.0));
+         if (limbTag.contains("Damping")) config.damping(limbTag.getDoubleOr("Damping", 0.0));
+         builder.limb(BodyPart.byName(limbTag.getStringOr("BodyPart", "")), config);
       }
       return builder.build();
    }

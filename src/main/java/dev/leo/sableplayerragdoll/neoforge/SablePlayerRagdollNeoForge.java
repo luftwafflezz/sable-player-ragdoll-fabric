@@ -1,16 +1,22 @@
 package dev.leo.sableplayerragdoll.neoforge;
 
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.minecraft.server.players.NameAndId;
+import net.minecraft.commands.CommandPermissionLevels;
+import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
+import net.minecraft.util.Prediction;
+import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
 import dev.leo.sableplayerragdoll.physics.RagdollBlockOwnership;
 
 import com.mojang.authlib.GameProfile;
-import com.mojang.brigadier.arguments.DoubleArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.DoubleArgument;
+import net.minecraft.commands.arguments.IntegerArgument;
+import net.minecraft.commands.arguments.StringArgument;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
-import com.mojang.authlib.yggdrasil.ProfileResult;
 import dev.leo.sableplayerragdoll.SablePlayerRagdoll;
 import dev.leo.sableplayerragdoll.RagdollItemTags;
 import dev.leo.sableplayerragdoll.DeletingStick;
@@ -53,15 +59,14 @@ import dev.ryanhcode.sable.sublevel.SubLevel;
 import dev.ryanhcode.sable.sublevel.system.SubLevelPhysicsSystem;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
-import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.GameProfileArgument;
-import net.minecraft.commands.arguments.ResourceLocationArgument;
+import net.minecraft.commands.arguments.IdentifierArgument;
 import net.minecraft.commands.arguments.coordinates.Vec3Argument;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -71,13 +76,13 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Creeper;
-import net.minecraft.world.entity.projectile.AbstractArrow;
-import net.minecraft.world.entity.projectile.Fireball;
-import net.minecraft.world.entity.projectile.LargeFireball;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.entity.projectile.hurtingprojectile.Fireball;
+import net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
-import net.minecraft.world.entity.projectile.ThrownTrident;
-import net.minecraft.world.entity.projectile.WitherSkull;
+import net.minecraft.world.entity.projectile.arrow.ThrownTrident;
+import net.minecraft.world.entity.projectile.hurtingprojectile.WitherSkull;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -104,7 +109,6 @@ import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
-import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
@@ -117,6 +121,11 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
 @Mod("sable_player_ragdoll")
 public final class SablePlayerRagdollNeoForge {
+   private static final ServerOnlyCustomSuggestion ENTITY_TYPES =
+      (server, context, builder) -> SuggestionContext.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), builder);
+   private static final ServerOnlyCustomSuggestion ENTITY_NAMESPACES = (server, context, builder) -> SuggestionContext.suggest(
+      BuiltInRegistries.ENTITY_TYPE.keySet().stream().map(Identifier::getNamespace).distinct().sorted(), builder);
+
    public SablePlayerRagdollNeoForge(IEventBus modBus, ModContainer modContainer) {
       RagdollBlockRegistration.register(modBus);
       modBus.addListener(RagdollConfig::onLoad);
@@ -139,7 +148,6 @@ public final class SablePlayerRagdollNeoForge {
       NeoForge.EVENT_BUS.addListener(SablePlayerRagdollNeoForge::onRightClickBlock);
       NeoForge.EVENT_BUS.addListener(SablePlayerRagdollNeoForge::onRightClickItem);
       NeoForge.EVENT_BUS.addListener(SablePlayerRagdollNeoForge::onEntityInteract);
-      NeoForge.EVENT_BUS.addListener(SablePlayerRagdollNeoForge::onEntityInteractSpecific);
       NeoForge.EVENT_BUS.addListener(SablePlayerRagdollNeoForge::onAttackEntity);
       NeoForge.EVENT_BUS.addListener(SablePlayerRagdollNeoForge::onEquipmentChange);
       NeoForge.EVENT_BUS.addListener(SablePlayerRagdollNeoForge::onLivingDeath);
@@ -239,12 +247,12 @@ public final class SablePlayerRagdollNeoForge {
       return subLevel != null && RagdollAssemblyHelper.isRagdollPart(level, subLevel.getUniqueId());
    }
 
-   private static void onBlockBreak(BlockEvent.BreakEvent event) {
+   private static void onBlockBreak(BreakBlockEvent event) {
       if (event.getState().getBlock() instanceof RagdollPartBlock) {
          event.setCanceled(true);
          return;
       }
-      if (event.getPlayer() instanceof ServerPlayer player && isRagdolled(player.serverLevel(), player)) {
+      if (event.getPlayer() instanceof ServerPlayer player && isRagdolled(player.level(), player)) {
          event.setCanceled(true);
       }
    }
@@ -366,13 +374,6 @@ public final class SablePlayerRagdollNeoForge {
       }
    }
 
-   private static void onEntityInteractSpecific(PlayerInteractEvent.EntityInteractSpecific event) {
-      if (isRagdolled(event)) {
-         event.setCancellationResult(InteractionResult.FAIL);
-         event.setCanceled(true);
-      }
-   }
-
    private static void onAttackEntity(AttackEntityEvent event) {
       if (!(event.getEntity() instanceof ServerPlayer attacker)) {
          return;
@@ -409,7 +410,7 @@ public final class SablePlayerRagdollNeoForge {
       if (!(ragdolledEntity instanceof ServerPlayer ragdolledPlayer) || !ragdolledPlayer.isAlive()) return null;
       RagdollSessionManager.RAGDOLL_PIPE_ACTIVE.set(true);
       try {
-         return ragdolledPlayer.interact(clickingPlayer, hand);
+         return ragdolledPlayer.interact(clickingPlayer, hand, ragdolledPlayer.position());
       } finally {
          RagdollSessionManager.RAGDOLL_PIPE_ACTIVE.set(false);
       }
@@ -469,7 +470,7 @@ public final class SablePlayerRagdollNeoForge {
 
       MobRagdollAssembly.RAGDOLL_PIPE_ACTIVE.set(true);
       try {
-         boolean hurt = living.hurt(source, damage);
+         boolean hurt = living.hurtServer(level, source, damage);
          if (hurt) {
             MobRagdollAssembly.applyKnockup(level, part.ragdollIdentity().owner());
          }
@@ -494,7 +495,7 @@ public final class SablePlayerRagdollNeoForge {
 
       RagdollSessionManager.RAGDOLL_PIPE_ACTIVE.set(true);
       try {
-         return ragdolledPlayer.hurt(source, damage);
+         return ragdolledPlayer.hurtServer(level, source, damage);
       } finally {
          RagdollSessionManager.RAGDOLL_PIPE_ACTIVE.set(false);
       }
@@ -511,8 +512,8 @@ public final class SablePlayerRagdollNeoForge {
    }
 
    private static float projectileDamageAmount(Projectile projectile) {
-      // AbstractArrow.getBaseDamage() is already velocity-scaled and covers ThrownTrident (8.0)
-      if (projectile instanceof AbstractArrow arrow) return (float) arrow.getBaseDamage();
+      // AbstractArrow.baseDamage is already velocity-scaled and covers ThrownTrident (8.0)
+      if (projectile instanceof AbstractArrow arrow) return (float) arrow.baseDamage;
       if (projectile instanceof WitherSkull) return 8.0F;
       if (projectile instanceof LargeFireball) return 6.0F;
       if (projectile instanceof Fireball) return 5.0F; // SmallFireball, DragonFireball, etc.
@@ -531,7 +532,7 @@ public final class SablePlayerRagdollNeoForge {
    }
 
    private static boolean isRagdolled(PlayerInteractEvent event) {
-      return event.getEntity() instanceof ServerPlayer player && isRagdolled(player.serverLevel(), player);
+      return event.getEntity() instanceof ServerPlayer player && isRagdolled(player.level(), player);
    }
 
    private static boolean isRagdolled(ServerLevel level, ServerPlayer player) {
@@ -543,7 +544,7 @@ public final class SablePlayerRagdollNeoForge {
       event.getDispatcher().register(RagdollCommand.build());
       event.getDispatcher().register(
          Commands.literal("sable_player_ragdoll")
-            .requires(source -> source.hasPermission(2))
+            .requires(Commands.hasPermission(CommandPermissionLevels.LEVEL_GAMEMASTERS))
             .then(Commands.literal("dummy")
                .executes(context -> spawnDummyRagdoll(
                   context.getSource(),
@@ -581,17 +582,17 @@ public final class SablePlayerRagdollNeoForge {
                         ))
                      )
                      .then(Commands.argument("pos", Vec3Argument.vec3())
-                        .then(Commands.argument("heading", DoubleArgumentType.doubleArg())
+                        .then(Commands.argument("heading", DoubleArgument.doubleArg())
                            .executes(context -> spawnDummyRagdoll(
                               context.getSource(),
                               Vec3Argument.getVec3(context, "pos"),
-                              DoubleArgumentType.getDouble(context, "heading"),
+                              DoubleArgument.getDouble(context, "heading"),
                               firstProfile(GameProfileArgument.getGameProfiles(context, "profile"))
                            ))
                            .then(despawnOptions(context -> spawnDummyRagdoll(
                               context.getSource(),
                               Vec3Argument.getVec3(context.context(), "pos"),
-                              DoubleArgumentType.getDouble(context.context(), "heading"),
+                              DoubleArgument.getDouble(context.context(), "heading"),
                               firstProfile(GameProfileArgument.getGameProfiles(context.context(), "profile")),
                               context.rule()
                            )))
@@ -600,66 +601,66 @@ public final class SablePlayerRagdollNeoForge {
                   )
                )
                .then(Commands.argument("pos", Vec3Argument.vec3())
-                  .then(Commands.argument("heading", DoubleArgumentType.doubleArg())
+                  .then(Commands.argument("heading", DoubleArgument.doubleArg())
                      .executes(context -> spawnDummyRagdoll(
                         context.getSource(),
                         Vec3Argument.getVec3(context, "pos"),
-                        DoubleArgumentType.getDouble(context, "heading")
+                        DoubleArgument.getDouble(context, "heading")
                      ))
                      .then(despawnOptions(context -> spawnDummyRagdoll(
                         context.getSource(),
                         Vec3Argument.getVec3(context.context(), "pos"),
-                        DoubleArgumentType.getDouble(context.context(), "heading"),
+                        DoubleArgument.getDouble(context.context(), "heading"),
                         context.rule()
                      )))
                   )
                )
             )
             .then(Commands.literal("mobless")
-               .then(Commands.argument("entity", ResourceLocationArgument.id())
-                  .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), builder))
+               .then(Commands.argument("entity", IdentifierArgument.id())
+                  .suggests(ENTITY_TYPES.toBrigadier())
                   .executes(context -> spawnMoblessRagdoll(
                      context.getSource(),
-                     ResourceLocationArgument.getId(context, "entity"),
+                     IdentifierArgument.getId(context, "entity"),
                      context.getSource().getPosition()
                   ))
                   .then(Commands.argument("pos", Vec3Argument.vec3())
                      .executes(context -> spawnMoblessRagdoll(
                         context.getSource(),
-                        ResourceLocationArgument.getId(context, "entity"),
+                        IdentifierArgument.getId(context, "entity"),
                         Vec3Argument.getVec3(context, "pos")
                      )))))
             .then(Commands.literal("wailing")
                .then(Commands.literal("start")
                   .executes(context -> startWailing(context.getSource().getPlayerOrException(), 100, 15.0, 10))
-                  .then(Commands.argument("duration_ticks", IntegerArgumentType.integer(1))
+                  .then(Commands.argument("duration_ticks", IntegerArgument.integer(1))
                      .executes(context -> startWailing(
                         context.getSource().getPlayerOrException(),
-                        IntegerArgumentType.getInteger(context, "duration_ticks"),
+                        IntegerArgument.getInteger(context, "duration_ticks"),
                         15.0,
                         10
                      ))
-                     .then(Commands.argument("stiffness", DoubleArgumentType.doubleArg(0.0))
+                     .then(Commands.argument("stiffness", DoubleArgument.doubleArg(0.0))
                         .executes(context -> startWailing(
                            context.getSource().getPlayerOrException(),
-                           IntegerArgumentType.getInteger(context, "duration_ticks"),
-                           DoubleArgumentType.getDouble(context, "stiffness"),
+                           IntegerArgument.getInteger(context, "duration_ticks"),
+                           DoubleArgument.getDouble(context, "stiffness"),
                            10
                         ))
-                        .then(Commands.argument("interval_ticks", IntegerArgumentType.integer(1))
+                        .then(Commands.argument("interval_ticks", IntegerArgument.integer(1))
                            .executes(context -> startWailing(
                               context.getSource().getPlayerOrException(),
-                              IntegerArgumentType.getInteger(context, "duration_ticks"),
-                              DoubleArgumentType.getDouble(context, "stiffness"),
-                              IntegerArgumentType.getInteger(context, "interval_ticks")
+                              IntegerArgument.getInteger(context, "duration_ticks"),
+                              DoubleArgument.getDouble(context, "stiffness"),
+                              IntegerArgument.getInteger(context, "interval_ticks")
                            ))
                            .then(Commands.argument("targets", EntityArgument.players())
                               .executes(context -> startWailing(
                                  context.getSource(),
                                  EntityArgument.getPlayers(context, "targets"),
-                                 IntegerArgumentType.getInteger(context, "duration_ticks"),
-                                 DoubleArgumentType.getDouble(context, "stiffness"),
-                                 IntegerArgumentType.getInteger(context, "interval_ticks")
+                                 IntegerArgument.getInteger(context, "duration_ticks"),
+                                 DoubleArgument.getDouble(context, "stiffness"),
+                                 IntegerArgument.getInteger(context, "interval_ticks")
                               ))
                            )
                         )
@@ -679,33 +680,33 @@ public final class SablePlayerRagdollNeoForge {
                   .executes(context -> clearMobRagdollBlacklist(context.getSource())))
                .then(Commands.literal("add")
                   .then(Commands.literal("entity")
-                     .then(Commands.argument("entity", ResourceLocationArgument.id())
-                        .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), builder))
+                     .then(Commands.argument("entity", IdentifierArgument.id())
+                        .suggests(ENTITY_TYPES.toBrigadier())
                         .executes(context -> addMobRagdollBlacklistEntity(
                            context.getSource(),
-                           ResourceLocationArgument.getId(context, "entity")
+                           IdentifierArgument.getId(context, "entity")
                         ))))
                   .then(Commands.literal("mod")
-                     .then(Commands.argument("namespace", StringArgumentType.word())
-                        .suggests(SablePlayerRagdollNeoForge::suggestEntityNamespaces)
+                     .then(Commands.argument("namespace", StringArgument.word())
+                        .suggests(ENTITY_NAMESPACES.toBrigadier())
                         .executes(context -> addMobRagdollBlacklistNamespace(
                            context.getSource(),
-                           StringArgumentType.getString(context, "namespace")
+                           StringArgument.getString(context, "namespace")
                         )))))
                .then(Commands.literal("remove")
                   .then(Commands.literal("entity")
-                     .then(Commands.argument("entity", ResourceLocationArgument.id())
-                        .suggests((context, builder) -> SharedSuggestionProvider.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), builder))
+                     .then(Commands.argument("entity", IdentifierArgument.id())
+                        .suggests(ENTITY_TYPES.toBrigadier())
                         .executes(context -> removeMobRagdollBlacklistEntity(
                            context.getSource(),
-                           ResourceLocationArgument.getId(context, "entity")
+                           IdentifierArgument.getId(context, "entity")
                         ))))
                   .then(Commands.literal("mod")
-                     .then(Commands.argument("namespace", StringArgumentType.word())
-                        .suggests(SablePlayerRagdollNeoForge::suggestEntityNamespaces)
+                     .then(Commands.argument("namespace", StringArgument.word())
+                        .suggests(ENTITY_NAMESPACES.toBrigadier())
                         .executes(context -> removeMobRagdollBlacklistNamespace(
                            context.getSource(),
-                           StringArgumentType.getString(context, "namespace")
+                           StringArgument.getString(context, "namespace")
                         ))))))
             .then(Commands.literal("ragdolling_stick")
                .executes(context -> giveRagdollingStick(context.getSource())))
@@ -714,7 +715,7 @@ public final class SablePlayerRagdollNeoForge {
       );
    }
 
-   private static int addMobRagdollBlacklistEntity(CommandSourceStack source, ResourceLocation entityId) {
+   private static int addMobRagdollBlacklistEntity(CommandSourceStack source, Identifier entityId) {
       MobRagdollBlacklistSavedData data = MobRagdollBlacklistSavedData.get(source.getLevel());
       if (!data.addEntity(entityId)) {
          source.sendFailure(Component.literal(entityId + " is already in the mob ragdoll blacklist."));
@@ -724,7 +725,7 @@ public final class SablePlayerRagdollNeoForge {
       return 1;
    }
 
-   private static int removeMobRagdollBlacklistEntity(CommandSourceStack source, ResourceLocation entityId) {
+   private static int removeMobRagdollBlacklistEntity(CommandSourceStack source, Identifier entityId) {
       MobRagdollBlacklistSavedData data = MobRagdollBlacklistSavedData.get(source.getLevel());
       if (!data.removeEntity(entityId)) {
          source.sendFailure(Component.literal(entityId + " was not in the mob ragdoll blacklist."));
@@ -789,16 +790,6 @@ public final class SablePlayerRagdollNeoForge {
          return "none";
       }
       return String.join(", ", values.stream().sorted().toList());
-   }
-
-   private static CompletableFuture<Suggestions> suggestEntityNamespaces(CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
-      return SharedSuggestionProvider.suggest(
-         BuiltInRegistries.ENTITY_TYPE.keySet().stream()
-            .map(ResourceLocation::getNamespace)
-            .distinct()
-            .sorted(),
-         builder
-      );
    }
 
    private static int startWailing(ServerPlayer player, int durationTicks, double stiffness, int intervalTicks) {
@@ -912,8 +903,9 @@ public final class SablePlayerRagdollNeoForge {
       }
    }
 
-   private static GameProfile firstProfile(Collection<GameProfile> profiles) {
-      return profiles.iterator().next();
+   private static GameProfile firstProfile(Collection<NameAndId> profiles) {
+      NameAndId profile = profiles.iterator().next();
+      return new GameProfile(profile.id(), profile.name());
    }
 
    private static LiteralArgumentBuilder<CommandSourceStack> despawnOptions(DummyDespawnCommand command) {
@@ -923,37 +915,37 @@ public final class SablePlayerRagdollNeoForge {
          .then(Commands.literal("never")
             .executes(context -> command.run(new DummyDespawnContext(context, PlayerlessDespawnRule.never()))))
          .then(Commands.literal("after_ticks")
-            .then(Commands.argument("ticks", IntegerArgumentType.integer(0))
+            .then(Commands.argument("ticks", IntegerArgument.integer(0))
                .executes(context -> command.run(new DummyDespawnContext(
                   context,
-                  PlayerlessDespawnRule.afterTicks(IntegerArgumentType.getInteger(context, "ticks"))
+                  PlayerlessDespawnRule.afterTicks(IntegerArgument.getInteger(context, "ticks"))
                )))))
          .then(Commands.literal("below_speed")
-            .then(Commands.argument("meters_per_second", DoubleArgumentType.doubleArg(0.0))
+            .then(Commands.argument("meters_per_second", DoubleArgument.doubleArg(0.0))
                .executes(context -> command.run(new DummyDespawnContext(
                   context,
-                  PlayerlessDespawnRule.belowSpeed(DoubleArgumentType.getDouble(context, "meters_per_second"))
+                  PlayerlessDespawnRule.belowSpeed(DoubleArgument.getDouble(context, "meters_per_second"))
                )))));
    }
 
    private static GameProfile resolveSkinProfile(CommandSourceStack source, GameProfile profile) {
-      if (!profile.getProperties().get("textures").isEmpty() || profile.getId() == null) {
+      if (!profile.properties().get("textures").isEmpty() || profile.id() == null) {
          return profile;
       }
 
       try {
-         ProfileResult result = source.getServer().getSessionService().fetchProfile(profile.getId(), true);
-         if (result != null && !result.profile().getProperties().get("textures").isEmpty()) {
-            return result.profile();
+         GameProfile resolved = source.getServer().services().profileResolver().fetchById(profile.id()).orElse(null);
+         if (resolved != null && !resolved.properties().get("textures").isEmpty()) {
+            return resolved;
          }
       } catch (Throwable error) {
-         SablePlayerRagdoll.LOGGER.warn("[sable_player_ragdoll] failed to resolve skin for {}: {}", profile.getName(), error.toString());
+         SablePlayerRagdoll.LOGGER.warn("[sable_player_ragdoll] failed to resolve skin for {}: {}", profile.name(), error.toString());
       }
 
       return profile;
    }
 
-   private static int spawnMoblessRagdoll(CommandSourceStack source, ResourceLocation entityId, Vec3 pos) {
+   private static int spawnMoblessRagdoll(CommandSourceStack source, Identifier entityId, Vec3 pos) {
       EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(entityId).orElse(null);
       if (type == null) {
          source.sendFailure(Component.literal("Unknown entity type: " + entityId));
@@ -987,7 +979,7 @@ public final class SablePlayerRagdollNeoForge {
       stack.set(DataComponents.CUSTOM_NAME, Component.literal("Ragdolling Stick"));
 
       if (!player.getInventory().add(stack)) {
-         player.drop(stack, false);
+         player.drop(stack, false, Prediction.SERVER_ONLY);
       }
       source.sendSuccess(() -> Component.literal("Gave ragdolling stick"), true);
       return 1;
@@ -997,7 +989,7 @@ public final class SablePlayerRagdollNeoForge {
       ServerPlayer player = source.getPlayerOrException();
       ItemStack stack = DeletingStick.create();
       if (!player.getInventory().add(stack)) {
-         player.drop(stack, false);
+         player.drop(stack, false, Prediction.SERVER_ONLY);
       }
       source.sendSuccess(() -> Component.literal("Gave deleting stick (left-click deletes, right-click dismembers)"), true);
       return 1;
@@ -1022,7 +1014,7 @@ public final class SablePlayerRagdollNeoForge {
 
    private static void onEquipmentChange(LivingEquipmentChangeEvent event) {
       if (!(event.getEntity() instanceof ServerPlayer player)) return;
-      ServerLevel level = player.serverLevel();
+      ServerLevel level = player.level();
       ServerSubLevel ragdoll = RagdollSessionManager.activeRagdollForPlayer(level, player.getUUID());
       if (ragdoll == null) return;
       for (UUID partId : RagdollAssemblyHelper.linkedParts(level, ragdoll.getUniqueId())) {
@@ -1039,7 +1031,7 @@ public final class SablePlayerRagdollNeoForge {
    private static void onLivingDeath(LivingDeathEvent event) {
       if (event.isCanceled()) return;
       if (event.getEntity() instanceof ServerPlayer player) {
-         ServerLevel level = player.serverLevel();
+         ServerLevel level = player.level();
          RagdollBlockOwnership.withOwner(
                RagdollBlockOwnership.ownerForPlayer(level, player.getUUID()), () -> {
             ServerSubLevel ragdoll = RagdollSessionManager.activeRagdollForPlayer(level, player.getUUID());
@@ -1058,9 +1050,9 @@ public final class SablePlayerRagdollNeoForge {
          }
          Vec3 impulse = away.normalize().scale(4.5);
          Vec3 rotation = new Vec3(
-               level.random.nextDouble() * 4.0 - 2.0,
-               level.random.nextDouble() * 4.0 - 2.0,
-               level.random.nextDouble() * 4.0 - 2.0);
+               level.getRandom().nextDouble() * 4.0 - 2.0,
+               level.getRandom().nextDouble() * 4.0 - 2.0,
+               level.getRandom().nextDouble() * 4.0 - 2.0);
          RagdollAPI.launchMob(level, mob, mob.getDeltaMovement().add(impulse), rotation,
                MobRagdollLaunchOptions.defaults());
       }

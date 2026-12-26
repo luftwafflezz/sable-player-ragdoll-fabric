@@ -3,57 +3,84 @@ package dev.leo.sableplayerragdoll.mob.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.leo.sableplayerragdoll.mob.block.entity.MobRagdollPartBlockEntity;
-import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
+import java.util.List;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.renderer.texture.OverlayTexture;
-import org.joml.Matrix4f;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.Identifier;
 import org.joml.Quaternionf;
 
 final class MobRagdollQuadRenderer {
+    private static final Identifier PLACEHOLDER_TEXTURE = Identifier.withDefaultNamespace("textures/block/light_blue_stained_glass.png");
+
     private MobRagdollQuadRenderer() {
     }
 
-    static void render(
-            MobRagdollPartBlockEntity blockEntity,
-            PoseStack poseStack,
-            MultiBufferSource bufferSource,
-            int packedLight
-    ) {
-        Bounds bounds = bounds(blockEntity);
-        float centerX = (bounds.minX() + bounds.maxX()) * 0.5F;
-        float centerY = (bounds.minY() + bounds.maxY()) * 0.5F;
-        float centerZ = (bounds.minZ() + bounds.maxZ()) * 0.5F;
-        VertexConsumer vertices = bufferSource.getBuffer(RenderType.entityCutoutNoCull(blockEntity.texture()));
+    static void submit(MobRagdollPartRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
+        Bounds bounds = bounds(state.quads);
+        List<MobRagdollPartBlockEntity.Quad> quads = state.quads;
+        int light = state.lightCoords;
 
         poseStack.pushPose();
         poseStack.translate(0.5F, 0.5F, 0.5F);
-        poseStack.mulPose(renderCorrectionBlockSpace(blockEntity));
-        poseStack.translate(-0.5F, -0.5F, -0.5F);
-        Matrix4f matrix = poseStack.last().pose();
-        for (MobRagdollPartBlockEntity.Quad quad : blockEntity.quads()) {
-            for (MobRagdollPartBlockEntity.Vertex vertex : quad.vertices()) {
-                float x = 0.5F - (vertex.x() - centerX) / 16.0F;
-                float y = 0.5F - (vertex.y() - centerY) / 16.0F;
-                float z = 0.5F + (vertex.z() - centerZ) / 16.0F;
-                vertices.addVertex(matrix, x, y, z)
-                        .setColor(-1)
-                        .setUv(vertex.u(), vertex.v())
-                        .setOverlay(OverlayTexture.NO_OVERLAY)
-                        .setLight(packedLight)
-                        .setNormal(quad.normalX(), -quad.normalY(), quad.normalZ());
+        // Block space has X and Y the other way around than model space
+        Quaternionf rotation = new Quaternionf(-state.rotation.x, -state.rotation.y, state.rotation.z, state.rotation.w);
+        poseStack.rotate(rotation);
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityCutout(state.texture), (pose, vertices) -> {
+            for (MobRagdollPartBlockEntity.Quad quad : quads) {
+                for (MobRagdollPartBlockEntity.Vertex vertex : quad.vertices()) {
+                    vertices.addVertex(pose,
+                                    -(vertex.x() - bounds.centerX()) / 16.0F,
+                                    -(vertex.y() - bounds.centerY()) / 16.0F,
+                                    (vertex.z() - bounds.centerZ()) / 16.0F)
+                            .setColor(-1)
+                            .setUv(vertex.u(), vertex.v())
+                            .setOverlay(OverlayTexture.NO_OVERLAY)
+                            .setLight(light)
+                            .setNormal(pose, -quad.normalX(), -quad.normalY(), quad.normalZ());
+                }
             }
-        }
+        });
         poseStack.popPose();
     }
 
-    private static Bounds bounds(MobRagdollPartBlockEntity blockEntity) {
+    /** A glass box, shown while the shape of a part is not known. */
+    static void submitPlaceholder(MobRagdollPartRenderState state, PoseStack poseStack, SubmitNodeCollector collector) {
+        int light = state.lightCoords;
+        poseStack.pushPose();
+        poseStack.translate(0.5F, 0.5F, 0.5F);
+        poseStack.scale(state.xSize, state.ySize, state.zSize);
+        collector.submitCustomGeometry(poseStack, RenderTypes.entityTranslucent(PLACEHOLDER_TEXTURE), (pose, vertices) -> {
+            for (Direction side : Direction.values()) {
+                Quaternionf rotation = side.getRotation();
+                corner(pose, vertices, rotation, side, light, 0.0F, 0.0F);
+                corner(pose, vertices, rotation, side, light, 0.0F, 1.0F);
+                corner(pose, vertices, rotation, side, light, 1.0F, 1.0F);
+                corner(pose, vertices, rotation, side, light, 1.0F, 0.0F);
+            }
+        });
+        poseStack.popPose();
+    }
+
+    private static void corner(PoseStack.Pose pose, VertexConsumer vertices, Quaternionf rotation, Direction side, int light, float u, float v) {
+        org.joml.Vector3f position = rotation.transform(new org.joml.Vector3f(u - 0.5F, 0.5F, v - 0.5F));
+        vertices.addVertex(pose, position.x, position.y, position.z)
+                .setColor(-1)
+                .setUv(u, v)
+                .setOverlay(OverlayTexture.NO_OVERLAY)
+                .setLight(light)
+                .setNormal(pose, side.getStepX(), side.getStepY(), side.getStepZ());
+    }
+
+    static Bounds bounds(List<MobRagdollPartBlockEntity.Quad> quads) {
         float minX = Float.POSITIVE_INFINITY;
         float minY = Float.POSITIVE_INFINITY;
         float minZ = Float.POSITIVE_INFINITY;
         float maxX = Float.NEGATIVE_INFINITY;
         float maxY = Float.NEGATIVE_INFINITY;
         float maxZ = Float.NEGATIVE_INFINITY;
-        for (MobRagdollPartBlockEntity.Quad quad : blockEntity.quads()) {
+        for (MobRagdollPartBlockEntity.Quad quad : quads) {
             for (MobRagdollPartBlockEntity.Vertex vertex : quad.vertices()) {
                 minX = Math.min(minX, vertex.x());
                 minY = Math.min(minY, vertex.y());
@@ -64,25 +91,11 @@ final class MobRagdollQuadRenderer {
             }
         }
         if (!Float.isFinite(minX)) {
-            return new Bounds(-4.0F, -4.0F, -4.0F, 4.0F, 4.0F, 4.0F);
+            return new Bounds(0.0F, 0.0F, 0.0F);
         }
-        return new Bounds(minX, minY, minZ, maxX, maxY, maxZ);
+        return new Bounds((minX + maxX) * 0.5F, (minY + maxY) * 0.5F, (minZ + maxZ) * 0.5F);
     }
 
-    private static Quaternionf renderCorrectionBlockSpace(MobRagdollPartBlockEntity blockEntity) {
-        Quaternionf initial = new Quaternionf(
-                -blockEntity.renderQx(),
-                -blockEntity.renderQy(),
-                blockEntity.renderQz(),
-                blockEntity.renderQw());
-        if (!Float.isFinite(initial.x) || !Float.isFinite(initial.y)
-                || !Float.isFinite(initial.z) || !Float.isFinite(initial.w)
-                || initial.lengthSquared() < 1.0E-6F) {
-            return new Quaternionf();
-        }
-        return initial.normalize().invert();
-    }
-
-    private record Bounds(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
+    record Bounds(float centerX, float centerY, float centerZ) {
     }
 }

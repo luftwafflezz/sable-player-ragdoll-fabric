@@ -26,9 +26,6 @@ final class RagdollEquipmentHelper {
       if (ModList.get().isLoaded("curios")) {
          RagdollCuriosEquipmentHelper.applyToPart(part, player);
       }
-      if (ModList.get().isLoaded("accessories")) {
-         RagdollAccessoriesEquipmentHelper.applyToPart(part, player);
-      }
    }
 
    static void applyFrom(ServerLevel level, UUID rootId, Player player) {
@@ -64,12 +61,6 @@ final class RagdollEquipmentHelper {
             curioCosmeticItems = curios.cosmeticItems();
             curioRenderOptions = curios.renderOptions();
          }
-         if (ModList.get().isLoaded("accessories")) {
-            RagdollAccessoriesEquipmentHelper.AccessorySnapshot accessories = RagdollAccessoriesEquipmentHelper.captureSnapshot(player);
-            accessoriesItems = accessories.items();
-            accessoriesCosmeticItems = accessories.cosmeticItems();
-            accessoriesRenderOptions = accessories.renderOptions();
-         }
       }
 
       return new RagdollEquipmentSnapshot(vanillaItems, curioItems, curioCosmeticItems, curioRenderOptions, accessoriesItems, accessoriesCosmeticItems, accessoriesRenderOptions);
@@ -87,12 +78,6 @@ final class RagdollEquipmentHelper {
          snapshot.accessoriesCosmeticItems().forEach(be::setAccessoriesCosmeticItems);
          snapshot.accessoriesRenderOptions().forEach(be::setAccessoriesRenderOptions);
       });
-      sendPartUpdates(level, rootId);
-   }
-
-   static void syncAccessoriesAndSend(ServerLevel level, UUID rootId, Player player) {
-      if (!ModList.get().isLoaded("accessories")) return;
-      RagdollAccessoriesEquipmentHelper.applyFrom(level, rootId, player);
       sendPartUpdates(level, rootId);
    }
 

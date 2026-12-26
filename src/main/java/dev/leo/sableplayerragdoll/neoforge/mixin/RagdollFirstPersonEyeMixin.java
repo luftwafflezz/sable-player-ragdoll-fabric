@@ -2,8 +2,6 @@ package dev.leo.sableplayerragdoll.neoforge.mixin;
 
 import dev.leo.sableplayerragdoll.neoforge.client.RagdollCameraHelper;
 import net.minecraft.client.Camera;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -18,10 +16,8 @@ public abstract class RagdollFirstPersonEyeMixin {
 
    @Shadow
    protected abstract void setPosition(double x, double y, double z);
-   @Inject(method = "setup", at = @At("TAIL"))
-   private void sablePlayerRagdoll$anchorRagdollEye(
-      BlockGetter area, Entity entity, boolean detached, boolean thirdPersonReverse, float partialTick, CallbackInfo ci
-   ) {
+   @Inject(method = "alignWithEntity", at = @At("TAIL"))
+   private void sablePlayerRagdoll$anchorRagdollEye(float partialTick, CallbackInfo ci) {
       Vec3 target = RagdollCameraHelper.firstPersonHeadAnchor(this.position, partialTick);
       if (target != this.position) {
          this.setPosition(target.x, target.y, target.z);

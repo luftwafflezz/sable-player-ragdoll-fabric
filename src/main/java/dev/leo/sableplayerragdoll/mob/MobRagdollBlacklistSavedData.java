@@ -1,36 +1,36 @@
 package dev.leo.sableplayerragdoll.mob;
 
+import net.minecraft.world.level.saveddata.SavedDataType;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Set;
-import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 
 public final class MobRagdollBlacklistSavedData extends SavedData {
-   private static final String DATA_NAME = "sable_player_ragdoll_mob_ragdoll_blacklist";
-   private static final SavedData.Factory<MobRagdollBlacklistSavedData> FACTORY = new SavedData.Factory<>(
-      MobRagdollBlacklistSavedData::new, MobRagdollBlacklistSavedData::load, null
+   private static final SavedDataType<MobRagdollBlacklistSavedData> TYPE = new SavedDataType<>(
+      Identifier.fromNamespaceAndPath("sable_player_ragdoll", "mob_ragdoll_blacklist"), MobRagdollBlacklistSavedData::new,
+      CompoundTag.CODEC.xmap(MobRagdollBlacklistSavedData::load, MobRagdollBlacklistSavedData::save)
    );
 
    private final Set<String> entities = new LinkedHashSet<>();
    private final Set<String> namespaces = new LinkedHashSet<>();
 
    public static MobRagdollBlacklistSavedData get(ServerLevel level) {
-      return level.getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
+      return level.getDataStorage().computeIfAbsent(TYPE);
    }
 
-   public boolean isBlacklisted(ResourceLocation entityId) {
+   public boolean isBlacklisted(Identifier entityId) {
       return entityId != null && (this.entities.contains(entityId.toString()) || this.namespaces.contains(entityId.getNamespace()));
    }
 
-   public boolean addEntity(ResourceLocation entityId) {
+   public boolean addEntity(Identifier entityId) {
       if (entityId == null) {
          return false;
       }
@@ -41,7 +41,7 @@ public final class MobRagdollBlacklistSavedData extends SavedData {
       return changed;
    }
 
-   public boolean removeEntity(ResourceLocation entityId) {
+   public boolean removeEntity(Identifier entityId) {
       if (entityId == null) {
          return false;
       }
@@ -94,8 +94,8 @@ public final class MobRagdollBlacklistSavedData extends SavedData {
       return Set.copyOf(this.namespaces);
    }
 
-   @Override
-   public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+   private CompoundTag save() {
+      CompoundTag tag = new CompoundTag();
       tag.put("Entities", stringList(this.entities));
       tag.put("Namespaces", stringList(this.namespaces));
       return tag;
@@ -119,7 +119,7 @@ public final class MobRagdollBlacklistSavedData extends SavedData {
       return namespace == null ? "" : namespace.trim().toLowerCase(Locale.ROOT);
    }
 
-   private static MobRagdollBlacklistSavedData load(CompoundTag tag, HolderLookup.Provider registries) {
+   private static MobRagdollBlacklistSavedData load(CompoundTag tag) {
       MobRagdollBlacklistSavedData data = new MobRagdollBlacklistSavedData();
       readStrings(tag, "Entities", data.entities);
       readStrings(tag, "Namespaces", data.namespaces);
@@ -133,9 +133,9 @@ public final class MobRagdollBlacklistSavedData extends SavedData {
    }
 
    private static void readStrings(CompoundTag tag, String key, Set<String> target) {
-      ListTag list = tag.getList(key, Tag.TAG_STRING);
+      ListTag list = tag.getListOrEmpty(key);
       for (int i = 0; i < list.size(); i++) {
-         String value = list.getString(i).trim();
+         String value = list.getStringOr(i, "").trim();
          if (!value.isEmpty()) {
             target.add(value);
          }
