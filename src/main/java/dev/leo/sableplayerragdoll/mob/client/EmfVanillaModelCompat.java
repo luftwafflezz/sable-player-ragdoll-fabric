@@ -1,5 +1,6 @@
 package dev.leo.sableplayerragdoll.mob.client;
 
+import net.fabricmc.loader.api.FabricLoader;
 import dev.leo.sableplayerragdoll.SablePlayerRagdoll;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -11,7 +12,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelPart;
-import net.neoforged.fml.ModList;
 
 public final class EmfVanillaModelCompat {
     private static final Class<?> STATEFUL_PART = optionalClass(
@@ -83,7 +83,7 @@ public final class EmfVanillaModelCompat {
 
     private static boolean isEmfLoaded() {
         try {
-            return ModList.get().isLoaded("entity_model_features");
+            return FabricLoader.getInstance().isModLoaded("entity_model_features");
         } catch (Throwable ignored) {
             return false;
         }

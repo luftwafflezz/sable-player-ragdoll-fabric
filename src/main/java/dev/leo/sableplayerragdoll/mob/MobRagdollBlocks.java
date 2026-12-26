@@ -1,5 +1,7 @@
 package dev.leo.sableplayerragdoll.mob;
 
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.Registry;
 import dev.leo.sableplayerragdoll.SablePlayerRagdoll;
 import dev.leo.sableplayerragdoll.mob.block.MobRagdollPartBlock;
 import dev.leo.sableplayerragdoll.mob.block.entity.MobRagdollPartBlockEntity;
@@ -8,18 +10,9 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
-import net.neoforged.bus.api.IEventBus;
-import net.neoforged.neoforge.registries.DeferredBlock;
-import net.neoforged.neoforge.registries.DeferredHolder;
-import net.neoforged.neoforge.registries.DeferredRegister;
 
 public final class MobRagdollBlocks {
-    public static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(SablePlayerRagdoll.MOD_ID);
-    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITY_TYPES = DeferredRegister.create(BuiltInRegistries.BLOCK_ENTITY_TYPE, SablePlayerRagdoll.MOD_ID);
-
-    public static final DeferredBlock<MobRagdollPartBlock> MOB_RAGDOLL_PART = BLOCKS.register(
-            "mob_ragdoll_part",
-            () -> new MobRagdollPartBlock(BlockBehaviour.Properties.of()
+    public static final MobRagdollPartBlock MOB_RAGDOLL_PART = register(BuiltInRegistries.BLOCK, "mob_ragdoll_part", new MobRagdollPartBlock(BlockBehaviour.Properties.of()
                     .mapColor(MapColor.COLOR_LIGHT_BLUE)
                     .strength(-1.0F, 0.0F)
                     .sound(SoundType.EMPTY)
@@ -27,16 +20,17 @@ public final class MobRagdollBlocks {
                     .noLootTable()
                     .noTerrainParticles())
     );
-    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<MobRagdollPartBlockEntity>> MOB_RAGDOLL_PART_ENTITY = BLOCK_ENTITY_TYPES.register(
-            "mob_ragdoll_part",
-            () -> BlockEntityType.Builder.of(MobRagdollPartBlockEntity::new, MOB_RAGDOLL_PART.get()).build(null)
+    public static final BlockEntityType<MobRagdollPartBlockEntity> MOB_RAGDOLL_PART_ENTITY = register(BuiltInRegistries.BLOCK_ENTITY_TYPE, "mob_ragdoll_part", BlockEntityType.Builder.of(MobRagdollPartBlockEntity::new, MOB_RAGDOLL_PART).build(null)
     );
 
     private MobRagdollBlocks() {
     }
 
-    public static void register(IEventBus modBus) {
-        BLOCKS.register(modBus);
-        BLOCK_ENTITY_TYPES.register(modBus);
+    /** Loads this class, which registers everything above. */
+    public static void init() {
+    }
+
+    private static <V, T extends V> T register(Registry<V> registry, String name, T value) {
+        return Registry.register(registry, ResourceLocation.fromNamespaceAndPath(SablePlayerRagdoll.MOD_ID, name), value);
     }
 }

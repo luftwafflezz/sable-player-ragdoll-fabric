@@ -1,13 +1,15 @@
 package dev.leo.sableplayerragdoll.api;
 
+import net.fabricmc.fabric.api.event.Event;
+import java.util.function.Consumer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.Event;
-import net.neoforged.bus.api.ICancellableEvent;
 
-// Fired on the NeoForge game event bus before a player ragdoll is assembled.
+// Fired through EVENT before a player ragdoll is assembled.
 // Cancel to prevent the launch. Modify velocity to redirect or rescale the launch.
-public class RagdollStartEvent extends Event implements ICancellableEvent {
+public class RagdollStartEvent extends CancellableRagdollEvent {
+   public static final Event<Consumer<RagdollStartEvent>> EVENT = RagdollEventFactory.createCancellable();
+
    private final ServerPlayer player;
    private Vec3 velocity;
 

@@ -1,5 +1,6 @@
 package dev.leo.sableplayerragdoll.mob;
 
+import dev.leo.sableplayerragdoll.physics.RagdollPersistentData;
 import dev.leo.sableplayerragdoll.physics.RagdollBlockLifetime;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
@@ -21,21 +22,21 @@ public final class MobRagdollSourceRecovery {
         tag.putBoolean("Invisible", entity.isInvisible());
         tag.putBoolean("NoPhysics", entity.noPhysics);
         if (entity instanceof Mob mob) tag.putBoolean("NoAI", mob.isNoAi());
-        entity.getPersistentData().put(KEY, tag);
-        entity.getPersistentData().putUUID(RagdollBlockLifetime.SOURCE_SESSION, session);
+        RagdollPersistentData.get(entity).put(KEY, tag);
+        RagdollPersistentData.get(entity).putUUID(RagdollBlockLifetime.SOURCE_SESSION, session);
     }
 
     public static boolean hasRecord(LivingEntity entity) {
-        return entity.getPersistentData().getCompound(KEY).hasUUID("Session");
+        return RagdollPersistentData.get(entity).getCompound(KEY).hasUUID("Session");
     }
 
     public static UUID session(LivingEntity entity) {
-        var tag = entity.getPersistentData().getCompound(KEY);
+        var tag = RagdollPersistentData.get(entity).getCompound(KEY);
         return tag.hasUUID("Session") ? tag.getUUID("Session") : null;
     }
 
     public static boolean active(LivingEntity entity) {
-        return active(entity.getPersistentData(), entity.level().getGameTime());
+        return active(RagdollPersistentData.get(entity), entity.level().getGameTime());
     }
 
     static boolean active(CompoundTag data, long now) {
@@ -46,20 +47,20 @@ public final class MobRagdollSourceRecovery {
     }
 
     public static boolean matches(LivingEntity entity, UUID session) {
-        var data = entity.getPersistentData();
+        var data = RagdollPersistentData.get(entity);
         return session != null && data.hasUUID(RagdollBlockLifetime.SOURCE_SESSION)
                 && session.equals(data.getUUID(RagdollBlockLifetime.SOURCE_SESSION));
     }
 
     public static void extend(LivingEntity entity, long expiresAt) {
-        CompoundTag tag = entity.getPersistentData().getCompound(KEY);
+        CompoundTag tag = RagdollPersistentData.get(entity).getCompound(KEY);
         if (!tag.hasUUID("Session")) return;
         tag.putLong("ExpiresAt", expiresAt);
-        entity.getPersistentData().put(KEY, tag);
+        RagdollPersistentData.get(entity).put(KEY, tag);
     }
 
     public static void restore(LivingEntity entity) {
-        var data = entity.getPersistentData();
+        var data = RagdollPersistentData.get(entity);
         CompoundTag tag = data.getCompound(KEY);
         if (!tag.hasUUID("Session")) return;
         if (matches(entity, tag.getUUID("Session"))) {
@@ -73,7 +74,7 @@ public final class MobRagdollSourceRecovery {
     }
 
     public static void clear(LivingEntity entity) {
-        entity.getPersistentData().remove(RagdollBlockLifetime.SOURCE_SESSION);
-        entity.getPersistentData().remove(KEY);
+        RagdollPersistentData.get(entity).remove(RagdollBlockLifetime.SOURCE_SESSION);
+        RagdollPersistentData.get(entity).remove(KEY);
     }
 }

@@ -137,17 +137,7 @@ public final class MobRagdollPartBlock extends Block implements EntityBlock, Blo
     }
 
     @Override
-    public boolean canEntityDestroy(BlockState state, BlockGetter level, BlockPos pos, Entity entity) {
-        return false;
-    }
-
-    @Override
-    public boolean onDestroyedByPlayer(BlockState state, Level level, BlockPos pos, Player player, boolean willHarvest, FluidState fluid) {
-        return false;
-    }
-
-    @Override
-    public boolean canDropFromExplosion(BlockState state, BlockGetter level, BlockPos pos, Explosion explosion) {
+    public boolean dropFromExplosion(Explosion explosion) {
         return false;
     }
 

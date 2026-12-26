@@ -13,7 +13,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record MobRagdollSpawnPacket(int entityId, String entityType, float bodyYaw, List<Part> parts) implements CustomPacketPayload {
     public static final Type<MobRagdollSpawnPacket> TYPE = new Type<>(
@@ -162,63 +161,58 @@ public record MobRagdollSpawnPacket(int entityId, String entityType, float bodyY
         return new MobRagdollSpawnPacket(entityId, entityType, bodyYaw, List.copyOf(parts));
     }
 
-    public static void handle(MobRagdollSpawnPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player)) {
-                return;
-            }
-            Entity target = player.level().getEntity(packet.entityId());
-            if (!(target instanceof LivingEntity livingEntity) || target == player) {
-                return;
-            }
-            if (!MobRagdollAssembly.hasPendingLaunch(livingEntity.getUUID())) {
-                return;
-            }
+    public static void handle(MobRagdollSpawnPacket packet, ServerPlayer player) {
+        Entity target = player.level().getEntity(packet.entityId());
+        if (!(target instanceof LivingEntity livingEntity) || target == player) {
+            return;
+        }
+        if (!MobRagdollAssembly.hasPendingLaunch(livingEntity.getUUID())) {
+            return;
+        }
 
-            List<MobRagdollAssembly.PartSpawn> spawns = packet.parts().stream()
-                    .map(part -> new MobRagdollAssembly.PartSpawn(
-                            part.role(),
-                            packet.entityType(),
-                            part.partName(),
-                            part.keepPartNames(),
-                            part.parentName(),
-                            part.variantData() != null ? part.variantData().copy() : null,
-                            part.baby(),
-                            part.renderScale(),
-                            part.xOffset(),
-                            part.yOffset(),
-                            part.zOffset(),
-                            part.pivotX(),
-                            part.pivotY(),
-                            part.pivotZ(),
-                            part.rotQx(),
-                            part.rotQy(),
-                            part.rotQz(),
-                            part.rotQw(),
-                            part.renderQx(),
-                            part.renderQy(),
-                            part.renderQz(),
-                            part.renderQw(),
-                            part.xSize(),
-                            part.ySize(),
-                            part.zSize(),
-                            part.texture(),
-                            part.quads().stream()
-                                    .map(quad -> new MobRagdollAssembly.Quad(
-                                            quad.vertices().stream()
-                                                    .map(vertex -> new MobRagdollAssembly.Vertex(vertex.x(), vertex.y(), vertex.z(), vertex.u(), vertex.v()))
-                                                    .toList(),
-                                            quad.normalX(),
-                                            quad.normalY(),
-                                            quad.normalZ()
-                                    ))
-                                    .toList()
-                    ))
-                    .toList();
+        List<MobRagdollAssembly.PartSpawn> spawns = packet.parts().stream()
+                .map(part -> new MobRagdollAssembly.PartSpawn(
+                        part.role(),
+                        packet.entityType(),
+                        part.partName(),
+                        part.keepPartNames(),
+                        part.parentName(),
+                        part.variantData() != null ? part.variantData().copy() : null,
+                        part.baby(),
+                        part.renderScale(),
+                        part.xOffset(),
+                        part.yOffset(),
+                        part.zOffset(),
+                        part.pivotX(),
+                        part.pivotY(),
+                        part.pivotZ(),
+                        part.rotQx(),
+                        part.rotQy(),
+                        part.rotQz(),
+                        part.rotQw(),
+                        part.renderQx(),
+                        part.renderQy(),
+                        part.renderQz(),
+                        part.renderQw(),
+                        part.xSize(),
+                        part.ySize(),
+                        part.zSize(),
+                        part.texture(),
+                        part.quads().stream()
+                                .map(quad -> new MobRagdollAssembly.Quad(
+                                        quad.vertices().stream()
+                                                .map(vertex -> new MobRagdollAssembly.Vertex(vertex.x(), vertex.y(), vertex.z(), vertex.u(), vertex.v()))
+                                                .toList(),
+                                        quad.normalX(),
+                                        quad.normalY(),
+                                        quad.normalZ()
+                                ))
+                                .toList()
+                ))
+                .toList();
 
-            MobRagdollAssembly.setClientBodyYaw(livingEntity.getUUID(), packet.bodyYaw());
-            MobRagdollAssembly.consumePendingLaunch(player.serverLevel(), livingEntity, spawns);
-        });
+        MobRagdollAssembly.setClientBodyYaw(livingEntity.getUUID(), packet.bodyYaw());
+        MobRagdollAssembly.consumePendingLaunch(player.serverLevel(), livingEntity, spawns);
     }
 
     public record Part(

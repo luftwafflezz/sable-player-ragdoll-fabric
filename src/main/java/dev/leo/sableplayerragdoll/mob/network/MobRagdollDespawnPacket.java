@@ -9,7 +9,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record MobRagdollDespawnPacket(int entityId) implements CustomPacketPayload {
     public static final Type<MobRagdollDespawnPacket> TYPE = new Type<>(
@@ -33,16 +32,11 @@ public record MobRagdollDespawnPacket(int entityId) implements CustomPacketPaylo
         return new MobRagdollDespawnPacket(buffer.readVarInt());
     }
 
-    public static void handle(MobRagdollDespawnPacket packet, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            if (!(context.player() instanceof ServerPlayer player)) {
-                return;
-            }
-            Entity target = player.level().getEntity(packet.entityId());
-            if (!(target instanceof LivingEntity livingEntity) || target == player) {
-                return;
-            }
-            MobRagdollAssembly.despawn(player.serverLevel(), livingEntity);
-        });
+    public static void handle(MobRagdollDespawnPacket packet, ServerPlayer player) {
+        Entity target = player.level().getEntity(packet.entityId());
+        if (!(target instanceof LivingEntity livingEntity) || target == player) {
+            return;
+        }
+        MobRagdollAssembly.despawn(player.serverLevel(), livingEntity);
     }
 }
