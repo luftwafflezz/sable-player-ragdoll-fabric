@@ -1,5 +1,6 @@
 package dev.leo.sableplayerragdoll.physics;
 
+import net.fabricmc.loader.api.FabricLoader;
 import dev.leo.sableplayerragdoll.api.RagdollEquipmentScope;
 import dev.leo.sableplayerragdoll.api.RagdollEquipmentSnapshot;
 import dev.leo.sableplayerragdoll.block.entity.RagdollPartBlockEntity;
@@ -16,17 +17,13 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.neoforged.fml.ModList;
 
 final class RagdollEquipmentHelper {
    private RagdollEquipmentHelper() {
    }
 
    static void applyExtraEquipment(RagdollPartBlockEntity part, Player player) {
-      if (ModList.get().isLoaded("curios")) {
-         RagdollCuriosEquipmentHelper.applyToPart(part, player);
-      }
-      if (ModList.get().isLoaded("accessories")) {
+      if (FabricLoader.getInstance().isModLoaded("accessories")) {
          RagdollAccessoriesEquipmentHelper.applyToPart(part, player);
       }
    }
@@ -42,9 +39,6 @@ final class RagdollEquipmentHelper {
    static RagdollEquipmentSnapshot capture(Player player, RagdollEquipmentScope scope) {
       RagdollEquipmentScope resolved = scope == null ? RagdollEquipmentScope.ALL : scope;
       Map<EquipmentSlot, ItemStack> vanillaItems = Map.of();
-      Map<String, List<ItemStack>> curioItems = Map.of();
-      Map<String, List<ItemStack>> curioCosmeticItems = Map.of();
-      Map<String, List<Boolean>> curioRenderOptions = Map.of();
       Map<String, List<ItemStack>> accessoriesItems = Map.of();
       Map<String, List<ItemStack>> accessoriesCosmeticItems = Map.of();
       Map<String, List<Boolean>> accessoriesRenderOptions = Map.of();
@@ -58,13 +52,7 @@ final class RagdollEquipmentHelper {
       }
 
       if (resolved == RagdollEquipmentScope.ALL || resolved == RagdollEquipmentScope.OPTIONAL_MODS) {
-         if (ModList.get().isLoaded("curios")) {
-            RagdollCuriosEquipmentHelper.CurioSnapshot curios = RagdollCuriosEquipmentHelper.captureSnapshot(player);
-            curioItems = curios.items();
-            curioCosmeticItems = curios.cosmeticItems();
-            curioRenderOptions = curios.renderOptions();
-         }
-         if (ModList.get().isLoaded("accessories")) {
+         if (FabricLoader.getInstance().isModLoaded("accessories")) {
             RagdollAccessoriesEquipmentHelper.AccessorySnapshot accessories = RagdollAccessoriesEquipmentHelper.captureSnapshot(player);
             accessoriesItems = accessories.items();
             accessoriesCosmeticItems = accessories.cosmeticItems();
@@ -72,7 +60,7 @@ final class RagdollEquipmentHelper {
          }
       }
 
-      return new RagdollEquipmentSnapshot(vanillaItems, curioItems, curioCosmeticItems, curioRenderOptions, accessoriesItems, accessoriesCosmeticItems, accessoriesRenderOptions);
+      return new RagdollEquipmentSnapshot(vanillaItems, Map.of(), Map.of(), Map.of(), accessoriesItems, accessoriesCosmeticItems, accessoriesRenderOptions);
    }
 
    static void applySnapshot(ServerLevel level, UUID rootId, RagdollEquipmentSnapshot snapshot) {
@@ -91,7 +79,7 @@ final class RagdollEquipmentHelper {
    }
 
    static void syncAccessoriesAndSend(ServerLevel level, UUID rootId, Player player) {
-      if (!ModList.get().isLoaded("accessories")) return;
+      if (!FabricLoader.getInstance().isModLoaded("accessories")) return;
       RagdollAccessoriesEquipmentHelper.applyFrom(level, rootId, player);
       sendPartUpdates(level, rootId);
    }

@@ -1,12 +1,15 @@
 package dev.leo.sableplayerragdoll.api;
 
+import net.fabricmc.fabric.api.event.Event;
+import java.util.function.Consumer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.Event;
 
-// Fired on the NeoForge game event bus after a player has been released from a ragdoll.
+// Fired through EVENT after a player has been released from a ragdoll.
 // exitVelocity is the velocity inherited by the player at the moment of release.
-public class RagdollEndEvent extends Event {
+public class RagdollEndEvent {
+   public static final Event<Consumer<RagdollEndEvent>> EVENT = RagdollEventFactory.create();
+
    private final ServerPlayer player;
    private final Vec3 exitVelocity;
    private final Reason reason;

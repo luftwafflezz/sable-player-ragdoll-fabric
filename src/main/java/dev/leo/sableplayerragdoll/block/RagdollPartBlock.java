@@ -95,12 +95,7 @@ public final class RagdollPartBlock extends Block implements EntityBlock, BlockS
    }
 
    @Override
-   public boolean canEntityDestroy(BlockState state, BlockGetter level, BlockPos pos, Entity entity) {
-      return false;
-   }
-
-   @Override
-   public boolean canDropFromExplosion(BlockState state, BlockGetter level, BlockPos pos, Explosion explosion) {
+   public boolean dropFromExplosion(Explosion explosion) {
       return false;
    }
 

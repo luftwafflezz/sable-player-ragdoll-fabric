@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "sable_player_ragdoll_test",
+  "version": "1",
+  "environment": "*",
+  "entrypoints": {
+    "fabric-gametest": ["dev.leo.sableplayerragdoll.test.RagdollGameTests"]
+  }
+}

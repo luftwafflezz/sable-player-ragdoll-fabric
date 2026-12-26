@@ -1,11 +1,15 @@
 package dev.leo.sableplayerragdoll.mob.api;
 
+import dev.leo.sableplayerragdoll.api.CancellableRagdollEvent;
+import dev.leo.sableplayerragdoll.api.RagdollEventFactory;
+import net.fabricmc.fabric.api.event.Event;
+import java.util.function.Consumer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.Event;
-import net.neoforged.bus.api.ICancellableEvent;
 
-public class MobRagdollStartEvent extends Event implements ICancellableEvent {
+public class MobRagdollStartEvent extends CancellableRagdollEvent {
+    public static final Event<Consumer<MobRagdollStartEvent>> EVENT = RagdollEventFactory.createCancellable();
+
     private final LivingEntity entity;
     private Vec3 velocity;
 

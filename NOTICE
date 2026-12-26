@@ -1,3 +1,27 @@
+Sable Ragdolls for Fabric
+Copyright 2026 luftwafflezz
+
+This is a modified version of Sable Ragdolls. It was changed in 2026 to run on
+Fabric instead of NeoForge. Files were edited, renamed, added and removed; the
+git history lists each change.
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of version 3 of the GNU General Public License as published by the
+Free Software Foundation. It is distributed WITHOUT ANY WARRANTY. See the
+LICENSE file for the full license text.
+
+Additional permission under GNU GPL version 3 section 7
+
+If you modify this program, or any covered work, by linking or combining it
+with Minecraft or Sable (or a modified version of either), or with libraries
+that they require, containing parts covered by the terms of their own licenses,
+the licensors of this program grant you additional permission to convey the
+resulting work.
+
+------------------------------------------------------------------------------
+The original work carries this notice. Its license text is in
+LICENSES/Apache-2.0.txt.
+
 Sable Ragdolls
 Copyright 2026 Leonardoinc22
 

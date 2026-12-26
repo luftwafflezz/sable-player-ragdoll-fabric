@@ -1,5 +1,7 @@
 package dev.leo.sableplayerragdoll.mob.client;
 
+import dev.leo.sableplayerragdoll.fabric.mixin.LivingEntityRendererAccessor;
+import dev.leo.sableplayerragdoll.fabric.client.ClientNetworking;
 import dev.leo.sableplayerragdoll.mob.block.MobPartRole;
 import dev.leo.sableplayerragdoll.mob.model.ExtractedMobModel;
 import dev.leo.sableplayerragdoll.mob.model.ExtractedMobModel.PartRole;
@@ -19,7 +21,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class MobRagdollClientExtractor {
     private MobRagdollClientExtractor() {
@@ -93,7 +94,7 @@ public final class MobRagdollClientExtractor {
                         baby))
                 .toList();
         if (!parts.isEmpty()) {
-            PacketDistributor.sendToServer(new MobRagdollSpawnPacket(
+            ClientNetworking.sendToServer(new MobRagdollSpawnPacket(
                     livingEntity.getId(),
                     livingEntity.getType().builtInRegistryHolder().key().location().toString(),
                     bodyYaw,
@@ -227,26 +228,10 @@ public final class MobRagdollClientExtractor {
         return rendererScale * livingEntity.getScale();
     }
 
-    private static final java.lang.reflect.Method SCALE_METHOD = resolveScaleMethod();
-
-    private static java.lang.reflect.Method resolveScaleMethod() {
-        try {
-            java.lang.reflect.Method method = LivingEntityRenderer.class.getDeclaredMethod(
-                    "scale", LivingEntity.class, PoseStack.class, float.class);
-            method.setAccessible(true);
-            return method;
-        } catch (NoSuchMethodException ignored) {
-            return null;
-        }
-    }
-
     private static float probeRendererScale(LivingEntityRenderer<?, ?> renderer, LivingEntity entity) {
-        if (SCALE_METHOD == null) {
-            return getRendererScale(renderer);
-        }
         try {
             PoseStack poseStack = new PoseStack();
-            SCALE_METHOD.invoke(renderer, entity, poseStack, 1.0F);
+            ((LivingEntityRendererAccessor) renderer).sablePlayerRagdoll$scale(entity, poseStack, 1.0F);
             org.joml.Vector3f scale = poseStack.last().pose().getScale(new org.joml.Vector3f());
             float average = (Math.abs(scale.x) + Math.abs(scale.y) + Math.abs(scale.z)) / 3.0F;
             return Float.isFinite(average) && average > 1.0E-4F ? average : 1.0F;

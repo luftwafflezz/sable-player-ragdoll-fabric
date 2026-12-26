@@ -18,7 +18,17 @@ import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.entity.layers.CatCollarLayer;
+import net.minecraft.client.renderer.entity.layers.EnergySwirlLayer;
+import net.minecraft.client.renderer.entity.layers.HorseArmorLayer;
+import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
+import net.minecraft.client.renderer.entity.layers.LlamaDecorLayer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.entity.layers.SaddleLayer;
+import net.minecraft.client.renderer.entity.layers.SheepFurLayer;
+import net.minecraft.client.renderer.entity.layers.WitherArmorLayer;
+import net.minecraft.client.renderer.entity.layers.WolfArmorLayer;
+import net.minecraft.client.renderer.entity.layers.WolfCollarLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.HumanoidArm;
@@ -89,7 +99,7 @@ final class MobRagdollLayerRenderer {
             MultiBufferSource bufferSource,
             int packedLight
     ) {
-        if (isEnergySwirlLayer(layer) || isTintedLayer(layer) || isEntityStateLayer(layer)) {
+        if (layer instanceof EnergySwirlLayer || isTintedLayer(layer) || isEntityStateLayer(layer)) {
             return false;
         }
         List<LayerModel> layerModels = collectLayerModels(layer);
@@ -106,7 +116,7 @@ final class MobRagdollLayerRenderer {
             List<SavedPart> saved = new ArrayList<>();
             try {
                 parentModel.copyPropertiesTo(layerModel.model());
-                setModelYoung(layerModel.model(), young);
+                layerModel.model().young = young;
                 for (NamedModelPart modelPart : layerModel.parts()) {
                     if (!modelPart.hasCubes()) {
                         continue;
@@ -129,7 +139,7 @@ final class MobRagdollLayerRenderer {
                 for (SavedPart partPose : saved) {
                     partPose.restore();
                 }
-                setModelYoung(layerModel.model(), false);
+                layerModel.model().young = false;
             }
         }
         return rendered;
@@ -168,23 +178,20 @@ final class MobRagdollLayerRenderer {
         return null;
     }
 
-    private static boolean isEnergySwirlLayer(RenderLayer<?, ?> layer) {
-        for (Class<?> type = layer.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
-            if ("EnergySwirlLayer".equals(type.getSimpleName())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
+    // Minecraft's own layers are matched by class because their names are obfuscated outside a development environment.
+    // Layers from other mods keep their names.
     private static boolean isTintedLayer(RenderLayer<?, ?> layer) {
         String name = layer.getClass().getSimpleName();
-        return name.contains("Fur") || name.contains("Decor");
+        return layer instanceof SheepFurLayer || layer instanceof LlamaDecorLayer
+                || name.contains("Fur") || name.contains("Decor");
     }
 
     private static boolean isEntityStateLayer(RenderLayer<?, ?> layer) {
         String name = layer.getClass().getSimpleName();
-        return name.contains("Saddle") || name.contains("Armor") || name.contains("Collar");
+        return layer instanceof SaddleLayer || layer instanceof HorseArmorLayer || layer instanceof HumanoidArmorLayer
+                || layer instanceof WitherArmorLayer || layer instanceof WolfArmorLayer
+                || layer instanceof CatCollarLayer || layer instanceof WolfCollarLayer
+                || name.contains("Saddle") || name.contains("Armor") || name.contains("Collar");
     }
 
     private static List<LayerModel> collectLayerModels(RenderLayer<?, ?> layer) {
@@ -219,22 +226,6 @@ final class MobRagdollLayerRenderer {
             layerModels.add(new LayerModel(model, texture, MobRagdollModelParts.collectNamedParts(model)));
         }
         return List.copyOf(layerModels);
-    }
-
-    private static void setModelYoung(EntityModel<?> model, boolean young) {
-        for (Class<?> type = model.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
-            try {
-                Field field = type.getDeclaredField("young");
-                if (field.getType() == boolean.class) {
-                    field.setAccessible(true);
-                    field.setBoolean(model, young);
-                    return;
-                }
-            } catch (NoSuchFieldException ignored) {
-            } catch (IllegalAccessException ignored) {
-                return;
-            }
-        }
     }
 
     private record LayerModel(EntityModel<?> model, ResourceLocation texture, List<NamedModelPart> parts) {

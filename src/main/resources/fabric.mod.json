@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "${mod_id}",
+  "version": "${version}",
+  "name": "${mod_name}",
+  "description": "${description}",
+  "authors": ["${mod_author}"],
+  "contributors": ["luftwafflezz (Fabric port)"],
+  "contact": {
+    "sources": "https://github.com/luftwafflezz/sable-player-ragdoll-fabric",
+    "issues": "https://github.com/luftwafflezz/sable-player-ragdoll-fabric/issues"
+  },
+  "license": "${license}",
+  "icon": "sable_player_ragdoll_icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["dev.leo.sableplayerragdoll.fabric.SablePlayerRagdollFabric"],
+    "client": ["dev.leo.sableplayerragdoll.fabric.SablePlayerRagdollFabricClient"],
+    "jade": ["dev.leo.sableplayerragdoll.compat.jade.RagdollJadePlugin"]
+  },
+  "mixins": [
+    "sable_player_ragdoll.mixins.json",
+    "sable_player_ragdoll.fabric.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=${fabric_loader_version}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft_version}",
+    "java": ">=${java_version}",
+    "sable": ">=${sable_version}"
+  }
+}

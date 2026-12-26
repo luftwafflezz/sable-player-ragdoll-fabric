@@ -1,13 +1,15 @@
 package dev.leo.sableplayerragdoll.api;
 
+import net.fabricmc.fabric.api.event.Event;
+import java.util.function.Consumer;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.neoforged.bus.api.Event;
-import net.neoforged.bus.api.ICancellableEvent;
 
-public class RagdollInteractEvent extends Event implements ICancellableEvent {
+public class RagdollInteractEvent extends CancellableRagdollEvent {
+   public static final Event<Consumer<RagdollInteractEvent>> EVENT = RagdollEventFactory.createCancellable();
+
    private final ServerPlayer player;
    private final UUID rootId;
    private final UUID partId;

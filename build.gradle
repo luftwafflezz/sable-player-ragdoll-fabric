@@ -1,7 +1,7 @@
 plugins {
+    id 'net.fabricmc.fabric-loom-remap' version "${loom_version}"
     id 'java-library'
     id 'maven-publish'
-    id 'net.neoforged.moddev' version '2.0.140'
 }
 
 version = mod_version
@@ -9,7 +9,7 @@ group = project.findProperty('group') ?: 'dev.leo.sableplayerragdoll'
 description = project.findProperty('description') ?: ''
 
 base {
-    archivesName = "${mod_id}-${minecraft_version}"
+    archivesName = "${mod_id}-fabric-${minecraft_version}"
 }
 
 java {
@@ -17,166 +17,132 @@ java {
     withSourcesJar()
 }
 
-neoForge {
-    version = neoforge_version
-
-    parchment {
-        minecraftVersion = parchment_minecraft
-        mappingsVersion = parchment_version
-    }
-
+loom {
     runs {
-        configureEach {
-            systemProperty('neoforge.enabledGameTestNamespaces', mod_id)
-        }
-        client {
-            type = 'client'
-        }
         client2 {
-            type = 'client'
-            gameDirectory = project.file('run2')
-            programArguments.addAll(['--username', 'Player2'])
-        }
-        server {
-            type = 'server'
+            client()
+            configName = 'Minecraft Client 2'
+            runDir = 'run2'
+            programArgs '--username', 'Player2'
         }
     }
+}
 
-    mods {
-        "${mod_id}" {
-            sourceSet sourceSets.main
-        }
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = 'sable_player_ragdoll_test'
+        enableClientGameTests = false
+        // The game test server is a throwaway test run, not a public server.
+        eula = false
     }
 }
 
 repositories {
-    mavenLocal()
     mavenCentral()
 
-    maven { url = 'https://maven.ryanhcode.dev/releases' }
-
-    maven {
-        url = 'https://maven.ryanhcode.dev/private'
-        authentication { basic(BasicAuthentication) }
-        credentials {
-            username = System.getenv('local_maven_user') ?: project.findProperty('ryanhcodeMavenUser') ?: ''
-            password = System.getenv('local_maven_token') ?: project.findProperty('ryanhcodeMavenToken') ?: ''
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'RyanHCode'
+                url = 'https://maven.ryanhcode.dev/releases'
+            }
         }
+        filter { includeGroupAndSubgroups('dev.ryanhcode') }
     }
 
     exclusiveContent {
         forRepository {
             maven {
-                name = 'ParchmentMC'
-                url = 'https://maven.parchmentmc.org/'
+                name = 'Modrinth'
+                url = 'https://api.modrinth.com/maven'
             }
         }
-        filter { includeGroup('org.parchmentmc.data') }
-    }
-
-    maven {
-        name = 'NeoForge'
-        url = 'https://maven.neoforged.net/releases'
-    }
-
-    maven {
-        name = 'TheIllusiveC4'
-        url = 'https://maven.theillusivec4.top'
-    }
-
-    maven {
-        name = 'WispForest'
-        url = 'https://maven.wispforest.io/releases'
-    }
-
-    maven {
-        name = 'Modrinth'
-        url = 'https://api.modrinth.com/maven'
-    }
-
-    exclusiveContent {
-        forRepository {
-            maven {
-                name = 'Sponge'
-                url = 'https://repo.spongepowered.org/repository/maven-public'
-            }
-        }
-        filter { includeGroupAndSubgroups('org.spongepowered') }
+        filter { includeGroup('maven.modrinth') }
     }
 }
 
-dependencies {
-    compileOnly 'org.spongepowered:mixin:0.8.5'
-
-    compileOnly("dev.ryanhcode.sable-companion:sable-companion-common-${minecraft_version}:${sable_companion_version}")
-
-    compileOnly 'io.github.llamalad7:mixinextras-common:0.4.1'
-    annotationProcessor 'io.github.llamalad7:mixinextras-common:0.3.5'
-
-    implementation("dev.ryanhcode.sable:sable-neoforge-${minecraft_version}:${sable_version}") {
-        exclude group: 'foundry.veil'
-        exclude group: 'com.simibubi.create'
-        exclude group: 'net.createmod.ponder'
-        exclude group: 'dev.engine-room.flywheel'
-        exclude group: 'com.tterrag.registrate'
+// Loom strips the libraries nested inside mod jars, so put them back for development runs.
+configurations {
+    nestedLibraries {
+        transitive = false
     }
+}
 
-    compileOnly("top.theillusivec4.curios:curios-neoforge:${curios_version}")
+def nestedLibraryJars = files({
+    configurations.nestedLibraries.collect { zipTree(it).matching { include 'META-INF/jars/*.jar' } }
+})
 
-    compileOnly("io.wispforest:accessories-neoforge:${accessories_version}") { transitive = false }
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
 
-    compileOnly("maven.modrinth:jade:${jade_version}")
+    modImplementation "net.fabricmc:fabric-loader:${fabric_loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    modImplementation "dev.ryanhcode.sable:sable-fabric-${minecraft_version}:${sable_version}", {
+        // Veil and Forge Config API Port are not on Sable's maven; both ship inside the Sable jar.
+        exclude group: 'foundry.veil'
+        exclude group: 'fuzs.forgeconfigapiport'
+    }
+    modImplementation "maven.modrinth:forge-config-api-port:${forge_config_api_port_version}"
+    modLocalRuntime "maven.modrinth:veil:${veil_version_id}"
 
+    nestedLibraries "maven.modrinth:forge-config-api-port:${forge_config_api_port_version}"
+    nestedLibraries "maven.modrinth:veil:${veil_version_id}"
+    localRuntime nestedLibraryJars
+
+    modCompileOnly "maven.modrinth:accessories:${accessories_version}"
+    modCompileOnly "maven.modrinth:jade:${jade_version}"
+    compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = java_version as int
 }
 
 processResources {
     def expandProps = [
-        'version'                      : version,
-        'group'                        : project.group,
-        'minecraft_version'            : minecraft_version,
-        'minecraft_version_range'      : minecraft_version_range,
-        'mod_name'                     : mod_name,
-        'mod_author'                   : mod_author,
-        'mod_id'                       : mod_id,
-        'license'                      : license,
-        'description'                  : project.description,
-        'neoforge_version'             : neoforge_version,
-        'neoforge_loader_version_range': neoforge_loader_version_range,
-        'sable_mod_version'            : sable_mod_version,
-        'credits'                      : credits,
-        'java_version'                 : java_version
+        'version'              : version,
+        'minecraft_version'    : minecraft_version,
+        'mod_name'             : mod_name,
+        'mod_author'           : mod_author,
+        'mod_id'               : mod_id,
+        'license'              : license,
+        'description'          : project.description,
+        'fabric_loader_version': fabric_loader_version,
+        'fabric_api_version'   : fabric_api_version,
+        'sable_version'        : sable_version,
+        'java_version'         : java_version
     ]
 
-    filesMatching(['pack.mcmeta', 'META-INF/mods.toml', 'META-INF/neoforge.mods.toml', '*.mixins.json']) {
+    inputs.properties(expandProps)
+    filesMatching('fabric.mod.json') {
         expand expandProps
     }
-    inputs.properties(expandProps)
+}
+
+jar {
+    from(['LICENSE', 'NOTICE']) { into 'META-INF' }
+    from('LICENSES') { into 'META-INF/LICENSES' }
+    manifest {
+        attributes([
+            'Specification-Title'   : mod_name,
+            'Specification-Vendor'  : mod_author,
+            'Specification-Version' : project.version,
+            'Implementation-Title'  : project.name,
+            'Implementation-Version': project.version,
+            'Implementation-Vendor' : mod_author,
+            'Built-On-Minecraft'    : minecraft_version
+        ])
+    }
 }
 
 publishing {
     publications {
         mavenJava(MavenPublication) {
+            artifactId = "${mod_id}-fabric-${minecraft_version}"
             from components.java
-            artifactId = "${mod_id}-${minecraft_version}"
         }
-    }
-    repositories {
-        mavenLocal()
-    }
-}
-jar {
-    from(rootProject.file('LICENSE')) { into 'META-INF' }
-    from(rootProject.file('NOTICE')) { into 'META-INF' }
-
-    manifest {
-        attributes([
-            'Specification-Title'   : mod_name,
-            'Specification-Vendor'  : mod_author,
-            'Specification-Version' : project.jar.archiveVersion,
-            'Implementation-Title'  : project.name,
-            'Implementation-Version': project.jar.archiveVersion,
-            'Implementation-Vendor' : mod_author,
-            'Built-On-Minecraft'    : minecraft_version
-        ])
     }
 }

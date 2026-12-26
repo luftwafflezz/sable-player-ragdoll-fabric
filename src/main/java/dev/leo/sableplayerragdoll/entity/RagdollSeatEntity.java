@@ -1,5 +1,6 @@
 package dev.leo.sableplayerragdoll.entity;
 
+import dev.leo.sableplayerragdoll.physics.RagdollPersistentData;
 import dev.leo.sableplayerragdoll.physics.RagdollBlockLifetime;
 import dev.leo.sableplayerragdoll.physics.RagdollBlockOwnership;
 import dev.leo.sableplayerragdoll.physics.RagdollSeatingHelper;
@@ -8,7 +9,6 @@ import dev.leo.sableplayerragdoll.block.RagdollPartBlock;
 import dev.leo.sableplayerragdoll.block.RagdollSeatBlock;
 import java.util.Optional;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.syncher.SynchedEntityData.Builder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
@@ -18,10 +18,9 @@ import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.util.FakePlayer;
-import net.neoforged.neoforge.entity.IEntityWithComplexSpawn;
+import net.fabricmc.fabric.api.entity.FakePlayer;
 
-public final class RagdollSeatEntity extends Entity implements IEntityWithComplexSpawn {
+public final class RagdollSeatEntity extends Entity {
    private static final String ANCHOR_X_KEY = "AnchorX";
    private static final String ANCHOR_Y_KEY = "AnchorY";
    private static final String ANCHOR_Z_KEY = "AnchorZ";
@@ -108,8 +107,8 @@ public final class RagdollSeatEntity extends Entity implements IEntityWithComple
          });
 
          if (this.tickCount > 40 && this.level() instanceof net.minecraft.server.level.ServerLevel serverLevel
-               && getPersistentData().hasUUID(RagdollBlockLifetime.SOURCE_SESSION)) {
-            var owner = getPersistentData().getUUID(RagdollBlockLifetime.SOURCE_SESSION);
+               && RagdollPersistentData.get(this).hasUUID(RagdollBlockLifetime.SOURCE_SESSION)) {
+            var owner = RagdollPersistentData.get(this).getUUID(RagdollBlockLifetime.SOURCE_SESSION);
             var root = ragdollRoot(serverLevel, owner);
             if (root == null) {
                for (var passenger : java.util.List.copyOf(getPassengers())) {
@@ -169,11 +168,5 @@ public final class RagdollSeatEntity extends Entity implements IEntityWithComple
          tag.putDouble(ANCHOR_Y_KEY, anchor.y);
          tag.putDouble(ANCHOR_Z_KEY, anchor.z);
       });
-   }
-
-   public void writeSpawnData(RegistryFriendlyByteBuf buffer) {
-   }
-
-   public void readSpawnData(RegistryFriendlyByteBuf additionalData) {
    }
 }
