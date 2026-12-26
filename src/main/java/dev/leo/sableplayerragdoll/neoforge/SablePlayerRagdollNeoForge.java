@@ -6,6 +6,7 @@ import net.minecraft.commands.CommandPermissionLevels;
 import net.neoforged.neoforge.event.level.block.BreakBlockEvent;
 import net.minecraft.util.Prediction;
 import net.minecraft.commands.suggestions.SuggestionContext;
+import net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion;
 import dev.leo.sableplayerragdoll.physics.RagdollBlockOwnership;
 
 import com.mojang.authlib.GameProfile;
@@ -120,6 +121,11 @@ import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 
 @Mod("sable_player_ragdoll")
 public final class SablePlayerRagdollNeoForge {
+   private static final ServerOnlyCustomSuggestion ENTITY_TYPES =
+      (server, context, builder) -> SuggestionContext.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), builder);
+   private static final ServerOnlyCustomSuggestion ENTITY_NAMESPACES = (server, context, builder) -> SuggestionContext.suggest(
+      BuiltInRegistries.ENTITY_TYPE.keySet().stream().map(Identifier::getNamespace).distinct().sorted(), builder);
+
    public SablePlayerRagdollNeoForge(IEventBus modBus, ModContainer modContainer) {
       RagdollBlockRegistration.register(modBus);
       modBus.addListener(RagdollConfig::onLoad);
@@ -612,7 +618,7 @@ public final class SablePlayerRagdollNeoForge {
             )
             .then(Commands.literal("mobless")
                .then(Commands.argument("entity", IdentifierArgument.id())
-                  .suggests((context, builder) -> SuggestionContext.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), builder))
+                  .suggests(ENTITY_TYPES.toBrigadier())
                   .executes(context -> spawnMoblessRagdoll(
                      context.getSource(),
                      IdentifierArgument.getId(context, "entity"),
@@ -675,14 +681,14 @@ public final class SablePlayerRagdollNeoForge {
                .then(Commands.literal("add")
                   .then(Commands.literal("entity")
                      .then(Commands.argument("entity", IdentifierArgument.id())
-                        .suggests((context, builder) -> SuggestionContext.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), builder))
+                        .suggests(ENTITY_TYPES.toBrigadier())
                         .executes(context -> addMobRagdollBlacklistEntity(
                            context.getSource(),
                            IdentifierArgument.getId(context, "entity")
                         ))))
                   .then(Commands.literal("mod")
                      .then(Commands.argument("namespace", StringArgument.word())
-                        .suggests(SablePlayerRagdollNeoForge::suggestEntityNamespaces)
+                        .suggests(ENTITY_NAMESPACES.toBrigadier())
                         .executes(context -> addMobRagdollBlacklistNamespace(
                            context.getSource(),
                            StringArgument.getString(context, "namespace")
@@ -690,14 +696,14 @@ public final class SablePlayerRagdollNeoForge {
                .then(Commands.literal("remove")
                   .then(Commands.literal("entity")
                      .then(Commands.argument("entity", IdentifierArgument.id())
-                        .suggests((context, builder) -> SuggestionContext.suggestResource(BuiltInRegistries.ENTITY_TYPE.keySet(), builder))
+                        .suggests(ENTITY_TYPES.toBrigadier())
                         .executes(context -> removeMobRagdollBlacklistEntity(
                            context.getSource(),
                            IdentifierArgument.getId(context, "entity")
                         ))))
                   .then(Commands.literal("mod")
                      .then(Commands.argument("namespace", StringArgument.word())
-                        .suggests(SablePlayerRagdollNeoForge::suggestEntityNamespaces)
+                        .suggests(ENTITY_NAMESPACES.toBrigadier())
                         .executes(context -> removeMobRagdollBlacklistNamespace(
                            context.getSource(),
                            StringArgument.getString(context, "namespace")
@@ -784,16 +790,6 @@ public final class SablePlayerRagdollNeoForge {
          return "none";
       }
       return String.join(", ", values.stream().sorted().toList());
-   }
-
-   private static CompletableFuture<Suggestions> suggestEntityNamespaces(CommandContext<CommandSourceStack> context, SuggestionsBuilder builder) {
-      return SuggestionContext.suggest(
-         BuiltInRegistries.ENTITY_TYPE.keySet().stream()
-            .map(Identifier::getNamespace)
-            .distinct()
-            .sorted(),
-         builder
-      );
    }
 
    private static int startWailing(ServerPlayer player, int durationTicks, double stiffness, int intervalTicks) {

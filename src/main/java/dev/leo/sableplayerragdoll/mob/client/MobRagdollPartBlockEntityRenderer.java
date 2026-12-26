@@ -46,6 +46,9 @@ public final class MobRagdollPartBlockEntityRenderer implements BlockEntityRende
     private static final Set<Identifier> UNLOADABLE_ENTITY_TYPES = ConcurrentHashMap.newKeySet();
     private static final Set<Identifier> UNRENDERABLE_ENTITY_TYPES = ConcurrentHashMap.newKeySet();
 
+    // Render states ask for an ID, which only entities in a level get
+    private static final int UNSPAWNED_ENTITY_ID = -1;
+
     private final Map<MobRagdollPartBlockEntity, FallbackEntity> fallbackEntities = new WeakHashMap<>();
 
     public MobRagdollPartBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
@@ -239,6 +242,7 @@ public final class MobRagdollPartBlockEntityRenderer implements BlockEntityRende
         if (entityType == null || !(entityType.create(level, EntitySpawnReason.LOAD) instanceof LivingEntity entity)) {
             return null;
         }
+        entity.setId(UNSPAWNED_ENTITY_ID);
         if (variantData == null || UNLOADABLE_ENTITY_TYPES.contains(entityTypeId)) {
             return entity;
         }
@@ -251,7 +255,7 @@ public final class MobRagdollPartBlockEntityRenderer implements BlockEntityRende
         } catch (RuntimeException error) {
             UNLOADABLE_ENTITY_TYPES.add(entityTypeId);
             LOGGER.warn("Failed to apply ragdoll variant data for entity type {}; rendering with default appearance.", entityTypeId, error);
-            return entityType.create(level, EntitySpawnReason.LOAD) instanceof LivingEntity reset ? reset : null;
+            return createFallbackEntity(null, level, entityTypeId);
         }
     }
 

@@ -3,6 +3,7 @@ package dev.leo.sableplayerragdoll.neoforge.mixin;
 import dev.leo.sableplayerragdoll.mob.MobRagdollAssembly;
 import dev.leo.sableplayerragdoll.mob.client.MobRagdollClientState;
 import dev.leo.sableplayerragdoll.physics.RagdollSessionManager;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -17,8 +18,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(LivingEntity.class)
 public abstract class LivingEntityRagdollDamageMixin {
-    @Inject(method = "hurt", at = @At("HEAD"), cancellable = true)
-    private void sablePlayerRagdoll$suppressRagdollSuffocation(DamageSource source, float amount, CallbackInfoReturnable<Boolean> callbackInfo) {
+    @Inject(method = "hurtServer", at = @At("HEAD"), cancellable = true)
+    private void sablePlayerRagdoll$suppressRagdollSuffocation(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> callbackInfo) {
         LivingEntity entity = (LivingEntity) (Object) this;
         if (source.is(DamageTypes.IN_WALL) && sablePlayerRagdoll$isHiddenRagdollSource(entity)) {
             callbackInfo.setReturnValue(false);

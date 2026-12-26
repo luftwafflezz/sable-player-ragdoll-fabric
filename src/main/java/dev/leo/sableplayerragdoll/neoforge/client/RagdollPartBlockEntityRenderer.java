@@ -77,6 +77,8 @@ public final class RagdollPartBlockEntityRenderer implements BlockEntityRenderer
 
       if (this.mannequin == null || this.mannequin.level() != level) {
          this.mannequin = new RemotePlayer(level, blockEntity.skinProfile());
+         // Render states ask for an ID, which only entities in a level get
+         this.mannequin.setId(-1);
       }
       for (EquipmentSlot slot : drawnSlots()) {
          boolean onThisPart = slotsForPart(bodyPart).contains(slot);
