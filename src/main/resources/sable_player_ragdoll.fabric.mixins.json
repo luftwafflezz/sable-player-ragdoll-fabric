@@ -35,7 +35,9 @@
     "MouseHandlerMixin",
     "MultiPlayerGameModeMixin",
     "CameraDistanceMixin",
-    "EntityRenderDispatcherAccessor"
+    "EntityRenderDispatcherAccessor",
+    "ModelPartMixin",
+    "AgeableListModelAccessor"
   ],
   "server": [],
   "injectors": {

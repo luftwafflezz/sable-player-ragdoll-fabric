@@ -1,5 +1,6 @@
 package dev.leo.sableplayerragdoll.mob.client;
 
+import dev.leo.sableplayerragdoll.fabric.mixin.LivingEntityRendererAccessor;
 import dev.leo.sableplayerragdoll.mob.block.MobPartRole;
 import dev.leo.sableplayerragdoll.mob.block.entity.MobRagdollPartBlockEntity;
 import dev.leo.sableplayerragdoll.mob.client.ModelPartMask.SavedPart;
@@ -7,7 +8,6 @@ import dev.leo.sableplayerragdoll.mob.client.MobRagdollModelParts.NamedModelPart
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -28,6 +28,7 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.client.renderer.entity.layers.SnowGolemHeadLayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -43,8 +44,6 @@ public final class MobRagdollPartBlockEntityRenderer implements BlockEntityRende
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final float RAGDOLL_ANIMATION_TIME = 0.0F;
     private static final Set<ResourceLocation> UNLOADABLE_ENTITY_TYPES = ConcurrentHashMap.newKeySet();
-    private static final Field MODEL_PART_CHILDREN = field(ModelPart.class, "children");
-    private static final Field LIVING_RENDERER_LAYERS = field(LivingEntityRenderer.class, "layers");
 
     public MobRagdollPartBlockEntityRenderer(BlockEntityRendererProvider.Context context) {
     }
@@ -116,7 +115,7 @@ public final class MobRagdollPartBlockEntityRenderer implements BlockEntityRende
         }
 
         EntityModel model = livingRenderer.getModel();
-        List<RenderLayer<?, ?>> renderLayers = layers(livingRenderer);
+        List<RenderLayer<?, ?>> renderLayers = ((LivingEntityRendererAccessor) livingRenderer).getLayers();
         Map<RenderLayer<?, ?>, LayerModelAccess> layerModels = new IdentityHashMap<>();
         for (RenderLayer<?, ?> layer : renderLayers) {
             layerModels.put(layer, inspectLayerModels(layer));
@@ -145,11 +144,11 @@ public final class MobRagdollPartBlockEntityRenderer implements BlockEntityRende
             }
 
             List<NamedModelPart> modelParts = MobRagdollModelParts.collectNamedParts(model);
-            setModelYoung(model, young);
+            model.young = young;
             model.prepareMobModel(livingEntity, 0.0F, 0.0F, RAGDOLL_ANIMATION_TIME);
-            setModelYoung(model, young);
+            model.young = young;
             model.setupAnim(livingEntity, 0.0F, 0.0F, RAGDOLL_ANIMATION_TIME, 0.0F, 0.0F);
-            setModelYoung(model, young);
+            model.young = young;
 
             for (NamedModelPart modelPart : modelParts) {
                 if (modelPart.hasCubes()) {
@@ -174,7 +173,7 @@ public final class MobRagdollPartBlockEntityRenderer implements BlockEntityRende
             poseStack.translate(-centerX / 16.0F, -centerY / 16.0F, -centerZ / 16.0F);
 
             VertexConsumer vertices = bufferSource.getBuffer(RenderType.entityCutoutNoCull(blockEntity.texture()));
-            int overlay = LivingEntityRenderer.getOverlayCoords(livingEntity, whiteOverlayProgress(livingRenderer, livingEntity, partialTick));
+            int overlay = LivingEntityRenderer.getOverlayCoords(livingEntity, ((LivingEntityRendererAccessor) livingRenderer).sablePlayerRagdoll$whiteOverlayProgress(livingEntity, partialTick));
             model.renderToBuffer(poseStack, vertices, packedLight, overlay);
             for (RenderLayer layer : renderLayers) {
                 LayerModelAccess layerAccess = layerModels.get(layer);
@@ -215,7 +214,7 @@ public final class MobRagdollPartBlockEntityRenderer implements BlockEntityRende
                     if (isBlockRenderingLayer(layer)) {
                         MobPartRole role = blockEntity.role();
                         String layerName = layer.getClass().getSimpleName().toLowerCase(Locale.ROOT);
-                        if (layerName.contains("head")) {
+                        if (layer instanceof SnowGolemHeadLayer || layerName.contains("head")) {
                             if (role != MobPartRole.HEAD) continue;
                         } else if (layerName.contains("hand") || layerName.contains("arm")) {
                             if (role != MobPartRole.ARM) continue;
@@ -244,7 +243,7 @@ public final class MobRagdollPartBlockEntityRenderer implements BlockEntityRende
             for (SavedPart partPose : saved) {
                 partPose.restore();
             }
-            setModelYoung(model, false);
+            model.young = false;
             for (RenderLayer layer : renderLayers) {
                 layerModels.get(layer).setYoung(false);
             }
@@ -298,16 +297,6 @@ public final class MobRagdollPartBlockEntityRenderer implements BlockEntityRende
         return livingEntity;
     }
 
-    private static float whiteOverlayProgress(LivingEntityRenderer<?, ?> renderer, LivingEntity entity, float partialTick) {
-        try {
-            Method method = method(renderer.getClass(), "getWhiteOverlayProgress", LivingEntity.class, float.class);
-            Object result = method.invoke(renderer, entity, partialTick);
-            return result instanceof Float value ? value : 0.0F;
-        } catch (ReflectiveOperationException ignored) {
-            return 0.0F;
-        }
-    }
-
     private static Bounds bounds(MobRagdollPartBlockEntity blockEntity) {
         float minX = Float.POSITIVE_INFINITY;
         float minY = Float.POSITIVE_INFINITY;
@@ -355,15 +344,6 @@ public final class MobRagdollPartBlockEntityRenderer implements BlockEntityRende
             return new Quaternionf();
         }
         return initial.normalize().invert();
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<RenderLayer<?, ?>> layers(LivingEntityRenderer<?, ?> renderer) {
-        try {
-            return (List<RenderLayer<?, ?>>) LIVING_RENDERER_LAYERS.get(renderer);
-        } catch (IllegalAccessException ignored) {
-            return List.of();
-        }
     }
 
     private static boolean isBlockRenderingLayer(RenderLayer<?, ?> layer) {
@@ -415,44 +395,6 @@ public final class MobRagdollPartBlockEntityRenderer implements BlockEntityRende
         return copy;
     }
 
-    private static void setModelYoung(EntityModel<?> model, boolean young) {
-        for (Class<?> type = model.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
-            try {
-                Field field = type.getDeclaredField("young");
-                if (field.getType() == boolean.class) {
-                    field.setAccessible(true);
-                    field.setBoolean(model, young);
-                    return;
-                }
-            } catch (NoSuchFieldException ignored) {
-            } catch (IllegalAccessException ignored) {
-                return;
-            }
-        }
-    }
-
-    private static Field field(Class<?> type, String name) {
-        try {
-            Field field = type.getDeclaredField(name);
-            field.setAccessible(true);
-            return field;
-        } catch (NoSuchFieldException error) {
-            throw new IllegalStateException("Missing field " + type.getName() + "." + name, error);
-        }
-    }
-
-    private static Method method(Class<?> type, String name, Class<?>... parameterTypes) {
-        for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
-            try {
-                Method method = current.getDeclaredMethod(name, parameterTypes);
-                method.setAccessible(true);
-                return method;
-            } catch (NoSuchMethodException ignored) {
-            }
-        }
-        throw new IllegalStateException("Missing method " + type.getName() + "." + name);
-    }
-
     private record Bounds(float minX, float minY, float minZ, float maxX, float maxY, float maxZ) {
     }
 
@@ -470,7 +412,7 @@ public final class MobRagdollPartBlockEntityRenderer implements BlockEntityRende
 
         void setYoung(boolean young) {
             for (EntityModel<?> model : this.models) {
-                setModelYoung(model, young);
+                model.young = young;
             }
         }
     }

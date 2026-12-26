@@ -1,5 +1,6 @@
 package dev.leo.sableplayerragdoll.mob.client;
 
+import dev.leo.sableplayerragdoll.mob.model.RagdollModelPart;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -12,9 +13,6 @@ import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelPart;
 
 final class MobRagdollModelParts {
-    private static final Field MODEL_PART_CUBES = field(ModelPart.class, "cubes");
-    private static final Field MODEL_PART_CHILDREN = field(ModelPart.class, "children");
-
     private MobRagdollModelParts() {
     }
 
@@ -30,7 +28,7 @@ final class MobRagdollModelParts {
                     ModelPart part = (ModelPart) field.get(model);
                     if (part != null) {
                         collectChildren(part, names);
-                        names.computeIfAbsent(part, ignored -> new HashSet<>()).add(toPartName(field.getName()));
+                        names.computeIfAbsent(part, ignored -> new HashSet<>()).add(RagdollModelPart.nameOf(part, field.getName()));
                     }
                 } catch (IllegalAccessException ignored) {
                 }
@@ -63,49 +61,17 @@ final class MobRagdollModelParts {
         return List.copyOf(parts);
     }
 
-    @SuppressWarnings("unchecked")
     private static void collectChildren(ModelPart parent, Map<ModelPart, Set<String>> names) {
-        try {
-            Map<String, ModelPart> children = (Map<String, ModelPart>) MODEL_PART_CHILDREN.get(parent);
-            for (Map.Entry<String, ModelPart> child : children.entrySet()) {
-                Set<String> childNames = names.computeIfAbsent(child.getValue(), ignored -> new HashSet<>());
-                childNames.clear();
-                childNames.add(child.getKey());
-                collectChildren(child.getValue(), names);
-            }
-        } catch (IllegalAccessException ignored) {
+        for (Map.Entry<String, ModelPart> child : RagdollModelPart.of(parent).sablePlayerRagdoll$children().entrySet()) {
+            Set<String> childNames = names.computeIfAbsent(child.getValue(), ignored -> new HashSet<>());
+            childNames.clear();
+            childNames.add(child.getKey());
+            collectChildren(child.getValue(), names);
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static boolean hasCubes(ModelPart part) {
-        try {
-            return !((List<ModelPart.Cube>) MODEL_PART_CUBES.get(part)).isEmpty();
-        } catch (IllegalAccessException ignored) {
-            return false;
-        }
-    }
-
-    private static String toPartName(String javaFieldName) {
-        StringBuilder result = new StringBuilder();
-        for (int i = 0; i < javaFieldName.length(); i++) {
-            char c = javaFieldName.charAt(i);
-            if (Character.isUpperCase(c) && i > 0) {
-                result.append('_');
-            }
-            result.append(Character.toLowerCase(c));
-        }
-        return result.toString().toLowerCase(java.util.Locale.ROOT);
-    }
-
-    private static Field field(Class<?> type, String name) {
-        try {
-            Field field = type.getDeclaredField(name);
-            field.setAccessible(true);
-            return field;
-        } catch (NoSuchFieldException error) {
-            throw new IllegalStateException("Missing field " + type.getName() + "." + name, error);
-        }
+        return !RagdollModelPart.of(part).sablePlayerRagdoll$cubes().isEmpty();
     }
 
     record NamedModelPart(ModelPart part, Set<String> names, boolean hasCubes) {

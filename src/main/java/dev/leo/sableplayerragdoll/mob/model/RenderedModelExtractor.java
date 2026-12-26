@@ -2,6 +2,7 @@ package dev.leo.sableplayerragdoll.mob.model;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.leo.sableplayerragdoll.fabric.mixin.AgeableListModelAccessor;
 import dev.leo.sableplayerragdoll.mob.model.ExtractedMobModel.Box;
 import dev.leo.sableplayerragdoll.mob.model.ExtractedMobModel.ExtractedPart;
 import dev.leo.sableplayerragdoll.mob.model.ExtractedMobModel.PartRole;
@@ -9,7 +10,6 @@ import dev.leo.sableplayerragdoll.mob.model.ExtractedMobModel.Pose;
 import dev.leo.sableplayerragdoll.mob.model.ExtractedMobModel.TexturedQuad;
 import dev.leo.sableplayerragdoll.mob.model.ExtractedMobModel.Vertex;
 import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -26,15 +26,6 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 public final class RenderedModelExtractor {
-    private static final Field MODEL_PART_CUBES = field(ModelPart.class, "cubes");
-    private static final Field MODEL_PART_CHILDREN = field(ModelPart.class, "children");
-    private static final Field AGEABLE_SCALE_HEAD = field(AgeableListModel.class, "scaleHead");
-    private static final Field AGEABLE_BABY_Y_HEAD_OFFSET = field(AgeableListModel.class, "babyYHeadOffset");
-    private static final Field AGEABLE_BABY_Z_HEAD_OFFSET = field(AgeableListModel.class, "babyZHeadOffset");
-    private static final Field AGEABLE_BABY_HEAD_SCALE = field(AgeableListModel.class, "babyHeadScale");
-    private static final Field AGEABLE_BABY_BODY_SCALE = field(AgeableListModel.class, "babyBodyScale");
-    private static final Field AGEABLE_BODY_Y_OFFSET = field(AgeableListModel.class, "bodyYOffset");
-
     private RenderedModelExtractor() {
     }
 
@@ -229,7 +220,7 @@ public final class RenderedModelExtractor {
                 try {
                     ModelPart part = (ModelPart) field.get(model);
                     if (part != null && seen.add(part)) {
-                        namedParts.add(new RootPart(part, toPartName(field.getName())));
+                        namedParts.add(new RootPart(part, RagdollModelPart.nameOf(part, field.getName())));
                     }
                 } catch (IllegalAccessException ignored) {
                 }
@@ -253,32 +244,12 @@ public final class RenderedModelExtractor {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static Map<String, ModelPart> children(ModelPart part) {
-        try {
-            return (Map<String, ModelPart>) MODEL_PART_CHILDREN.get(part);
-        } catch (IllegalAccessException ignored) {
-            return Map.of();
-        }
+        return RagdollModelPart.of(part).sablePlayerRagdoll$children();
     }
 
-    @SuppressWarnings("unchecked")
     private static List<ModelPart.Cube> cubes(ModelPart part) {
-        try {
-            return (List<ModelPart.Cube>) MODEL_PART_CUBES.get(part);
-        } catch (IllegalAccessException ignored) {
-            return List.of();
-        }
-    }
-
-    private static Field field(Class<?> type, String name) {
-        try {
-            Field field = type.getDeclaredField(name);
-            field.setAccessible(true);
-            return field;
-        } catch (NoSuchFieldException error) {
-            throw new IllegalStateException("Missing field " + type.getName() + "." + name, error);
-        }
+        return RagdollModelPart.of(part).sablePlayerRagdoll$cubes();
     }
 
     private static PartRole inferRole(String partName) {
@@ -330,18 +301,6 @@ public final class RenderedModelExtractor {
         return false;
     }
 
-    private static String toPartName(String javaFieldName) {
-        StringBuilder result = new StringBuilder();
-        for (int i = 0; i < javaFieldName.length(); i++) {
-            char c = javaFieldName.charAt(i);
-            if (Character.isUpperCase(c) && i > 0) {
-                result.append('_');
-            }
-            result.append(Character.toLowerCase(c));
-        }
-        return result.toString();
-    }
-
     private record RootPart(ModelPart part, String name) {
     }
 
@@ -369,29 +328,25 @@ public final class RenderedModelExtractor {
                 return none();
             }
 
-            try {
-                Map<ModelPart, AgeableGroup> groups = new IdentityHashMap<>();
-                for (ModelPart part : invokeModelParts(ageableModel, "headParts")) {
-                    groups.put(part, AgeableGroup.HEAD);
-                }
-                for (ModelPart part : invokeModelParts(ageableModel, "bodyParts")) {
-                    groups.put(part, AgeableGroup.BODY);
-                }
-                if (groups.isEmpty()) {
-                    return none();
-                }
-                return new AgeableTransforms(
-                        groups,
-                        AGEABLE_SCALE_HEAD.getBoolean(ageableModel),
-                        AGEABLE_BABY_Y_HEAD_OFFSET.getFloat(ageableModel),
-                        AGEABLE_BABY_Z_HEAD_OFFSET.getFloat(ageableModel),
-                        AGEABLE_BABY_HEAD_SCALE.getFloat(ageableModel),
-                        AGEABLE_BABY_BODY_SCALE.getFloat(ageableModel),
-                        AGEABLE_BODY_Y_OFFSET.getFloat(ageableModel)
-                );
-            } catch (ReflectiveOperationException ignored) {
+            AgeableListModelAccessor accessor = (AgeableListModelAccessor) ageableModel;
+            Map<ModelPart, AgeableGroup> groups = new IdentityHashMap<>();
+            for (ModelPart part : accessor.sablePlayerRagdoll$headParts()) {
+                groups.put(part, AgeableGroup.HEAD);
+            }
+            for (ModelPart part : accessor.sablePlayerRagdoll$bodyParts()) {
+                groups.put(part, AgeableGroup.BODY);
+            }
+            if (groups.isEmpty()) {
                 return none();
             }
+            return new AgeableTransforms(
+                    groups,
+                    accessor.sablePlayerRagdoll$scaleHead(),
+                    accessor.sablePlayerRagdoll$babyYHeadOffset(),
+                    accessor.sablePlayerRagdoll$babyZHeadOffset(),
+                    accessor.sablePlayerRagdoll$babyHeadScale(),
+                    accessor.sablePlayerRagdoll$babyBodyScale(),
+                    accessor.sablePlayerRagdoll$bodyYOffset());
         }
 
         private PoseStack basePose(ModelPart root) {
@@ -410,35 +365,6 @@ public final class RenderedModelExtractor {
             }
             return poseStack;
         }
-
-        private static Iterable<ModelPart> invokeModelParts(AgeableListModel<?> model, String methodName)
-                throws ReflectiveOperationException {
-            Method method = method(model.getClass(), methodName);
-            Object result = method.invoke(model);
-            if (!(result instanceof Iterable<?> iterable)) {
-                return List.of();
-            }
-            Set<ModelPart> parts = Collections.newSetFromMap(new IdentityHashMap<>());
-            List<ModelPart> ordered = new ArrayList<>();
-            for (Object value : iterable) {
-                if (value instanceof ModelPart part && parts.add(part)) {
-                    ordered.add(part);
-                }
-            }
-            return List.copyOf(ordered);
-        }
-    }
-
-    private static Method method(Class<?> type, String name, Class<?>... parameterTypes) {
-        for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
-            try {
-                Method method = current.getDeclaredMethod(name, parameterTypes);
-                method.setAccessible(true);
-                return method;
-            } catch (NoSuchMethodException ignored) {
-            }
-        }
-        throw new IllegalStateException("Missing method " + type.getName() + "." + name);
     }
 
     private static final class CapturingVertexConsumer implements VertexConsumer {
